@@ -1,0 +1,117 @@
+/**
+ * boar-eval protocol v1: the only contract between the harness and a runtime adapter
+ * (desktop-node, ios-app, android-app). See docs/ADR-001-engine-eval-harness.md.
+ *
+ * An adapter receives EvalRequest lines, runs the engine's real answer pipeline, and
+ * writes one EvalTrace line per item. Everything downstream (scorers, report, diff,
+ * gate) reads EvalTrace only, never adapter-specific rows.
+ */
+import { z } from "zod";
+
+export const PROTOCOL_VERSION = "1.0.0";
+
+export const PackRef = z.object({
+  id: z.string(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+});
+
+export const EvalItem = z.object({
+  id: z.string(),
+  question: z.string().min(1),
+  lang: z.enum(["en", "pt"]).default("en"),
+  /** Simulated device context, e.g. a GPS fix for "near me" items. */
+  context: z.object({ lat: z.number(), lon: z.number() }).partial().optional(),
+});
+
+export const EngineConfig = z.object({
+  /** Full or abbreviated git sha of the engine under test. */
+  commit: z.string().min(7),
+  /** Label of an A/B arm, e.g. "main", "main+46". */
+  arm: z.string().default("main"),
+  modelId: z.string(),
+  /** The engine's answer settings, as the app would pass them. */
+  settings: z.record(z.string(), z.unknown()).default({}),
+  kit: z.array(PackRef).default([]),
+  device: z.object({ platform: z.enum(["ios", "android"]), ramGb: z.number().positive() }),
+});
+
+export const EvalRequest = z.object({
+  protocol: z.literal(PROTOCOL_VERSION),
+  runId: z.string(),
+  item: EvalItem,
+  config: EngineConfig,
+  seed: z.number().int().default(42),
+  /** Overrides every generation's temperature (0 = greedy, deterministic gate mode). */
+  temperature: z.number().min(0).optional(),
+});
+
+/** The engine's own emit() events, carried unchanged (extra fields allowed). */
+export const EvalEvent = z
+  .object({
+    tMs: z.number().nonnegative(),
+    type: z.enum(["route", "retrieve", "sources", "token", "instant", "warning", "done", "other"]),
+  })
+  .passthrough();
+
+export const SourceRef = z.object({
+  title: z.string(),
+  section: z.string().nullable().default(null),
+  source: z.string().nullable().default(null),
+  similarity: z.number().nullable().default(null),
+});
+
+export const EvalTrace = z.object({
+  protocol: z.literal(PROTOCOL_VERSION),
+  runId: z.string(),
+  itemId: z.string(),
+  question: z.string(),
+  engine: z.object({ commit: z.string(), arm: z.string(), dirty: z.boolean().default(false) }),
+  runtime: z.object({
+    adapter: z.enum(["desktop-node", "ios-app", "android-app"]),
+    /** e.g. "Apple M4 cpu x4", "iPhone14,5 iOS 26.6.2" */
+    host: z.string(),
+    model: z.string(),
+    sampler: z.object({ temperature: z.number(), seed: z.number().int() }).partial(),
+    /** Versions of the native runtime pieces (node-llama-cpp 3.21.1, llama.rn 0.13.0-rc.6…). */
+    versions: z.record(z.string(), z.string()).default({}),
+    loadAvg1m: z.number().optional(),
+  }),
+  config: EngineConfig,
+  route: z.object({ task: z.string().nullable(), tier: z.string().nullable(), outcome: z.string().nullable(), reasonCodes: z.array(z.string()) }),
+  retrieval: z.object({
+    /** What the retriever returned, before the engine's gates and filters. */
+    raw: z.array(SourceRef),
+    /** What survived into the answer's sources. */
+    kept: z.array(SourceRef),
+    /** raw minus kept, by title + section. Makes source losses visible. */
+    dropped: z.array(SourceRef),
+  }),
+  answer: z.object({
+    text: z.string(),
+    /** Titles the final text cites ([n] markers resolved). */
+    cited: z.array(z.string()),
+    /** Titles the chat shows under the answer. */
+    shown: z.array(z.string()),
+    declined: z.boolean(),
+    weakSources: z.boolean(),
+    warnings: z.array(z.string()).default([]),
+  }),
+  timing: z.object({
+    ttftMs: z.number().nullable(),
+    totalMs: z.number().nullable(),
+    retrievalMs: z.number().nullable(),
+    prefillMs: z.number().nullable(),
+    decodeTokPerSec: z.number().nullable(),
+    promptTokens: z.number().nullable(),
+    outputTokens: z.number().nullable(),
+  }),
+  /** Device adapters only; desktop leaves it null (its numbers are not phone numbers). */
+  resources: z.object({ peakRssMb: z.number().nullable(), thermal: z.string().nullable(), sustainedRatio: z.number().nullable() }).nullable().default(null),
+  events: z.array(EvalEvent).default([]),
+  error: z.object({ code: z.string(), message: z.string() }).nullable().default(null),
+  createdAt: z.string(),
+});
+
+export type EvalRequest = z.infer<typeof EvalRequest>;
+export type EvalTrace = z.infer<typeof EvalTrace>;
+export type EvalEvent = z.infer<typeof EvalEvent>;

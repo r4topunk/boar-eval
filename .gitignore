@@ -1,0 +1,8 @@
+node_modules/
+runs/
+*.log
+.cache/
+__pycache__/
+# Opus+web reference TEXT stays private (Veil, rnd/bench/legal): only hashes/manifests are committed.
+bench/**/refs/*.jsonl
+!bench/**/refs/MANIFEST*.jsonl
