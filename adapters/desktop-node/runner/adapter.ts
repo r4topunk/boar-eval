@@ -100,6 +100,8 @@ process.env.BOAR_APP_GPU = cli.gpu ? "1" : process.env.BOAR_APP_GPU ?? "1"; // e
 const MODELS: Record<string, { file: string; sha256: string }> = {
   "qwen2.5-1.5b-instruct-q4km": { file: "Qwen2.5-1.5B-Instruct-Q4_K_M.gguf", sha256: "1adf0b11065d8ad2e8123ea110d1ec956dab4ab038eab665614adba04b6c3370" },
   "qwen3-4b-instruct-2507-q4km": { file: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf", sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597" },
+  // Anvil card gemma4-e4b-reader-android; sha256 = the app catalog's (manifest.ts gemma-4-e4b-it-q4_0).
+  "gemma-4-e4b-it-q4_0": { file: "gemma-4-E4B-it-qat-Q4_0.gguf", sha256: "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee" },
 };
 const EMBED_FILE = "bge-small-en-v1.5-q8_0.gguf";
 const EMBED_SHA256 = "ec38e8da142596baa913124ae50550de284b6916bf59577ef2f0cb9660c2f514";
