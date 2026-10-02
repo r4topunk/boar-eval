@@ -99,7 +99,9 @@ def diff(a, b, ja=None, jb=None, seed=11):
         sa_ = [{i: v for i, v in pair_scores(j).items() if i in keep} for j in ja]
         sb_ = [{i: v for i, v in pair_scores(j).items() if i in keep} for j in jb]
         two = stats.two_level_diff(sa_, sb_, seed=seed)
+        fa = stats.two_level_diff([stats.floor_adjust(x) for x in sa_], [stats.floor_adjust(x) for x in sb_], seed=seed)
         res["judge"] = {
+            "floor_adjusted": fa,
             "label_changes": changed,
             "paired": two,  # with 1 run per side this equals the plain paired item bootstrap
             "mde": stats.mde_block(sa_, sb_, n_items=two["n"]) if two else None,
@@ -138,6 +140,10 @@ def render(res, a, b, pa, pb, la, lb):
             L.append(f"Quality ratio over {P['n']} items judged on both sides, {P['runs_a']} run(s) A × {P['runs_b']} run(s) B: "
                      f"A {P['ratio_a']:.4f} → B {P['ratio_b']:.4f}; **Δ {P['diff']:+.4f} (95% CI {P['diff_ci95'][0]:+.4f} to {P['diff_ci95'][1]:+.4f})**, "
                      f"paired two-level bootstrap (items, then runs within item; {P['resamples']} resamples, seed {P['seed']}): {P['verdict']}.")
+            F = J.get("floor_adjusted")
+            if F:
+                L.append(f"↳ floor-adjusted (a blank answer = 0), Σ(S−1)/Σ(S_ref−1): A {F['ratio_a']:.4f} → B {F['ratio_b']:.4f}; "
+                         f"**Δ {F['diff']:+.4f} (95% CI {F['diff_ci95'][0]:+.4f} to {F['diff_ci95'][1]:+.4f})**, same bootstrap: {F['verdict']}.")
             if P["runs_a"] == 1 and P["runs_b"] == 1:
                 L.append("One run per side: the CI holds item noise only; generation (run-to-run) noise is not represented, so it is too narrow.")
             L += ["", mde_text(m) + ".",

@@ -88,6 +88,11 @@ def build(traces_path, bench, judgments=None, hand=None, repeats=(), repeat_judg
         tl = stats.two_level_ratio(scores, seed=seed)
         if tl:
             rep["run_budget"] = {"two_level": tl, "mde": stats.mde_block(scores)}
+            adj = [stats.floor_adjust(sc) for sc in scores]
+            # run 1 alone: item bootstrap with seed+1, the main ratio's CI seed (judge-core); all runs: two-level, seed
+            rep["floor_adjusted"] = {"run1": stats.two_level_ratio(adj[:1], seed=seed + 1),
+                                     "pooled": stats.two_level_ratio(adj, seed=seed) if len(adj) > 1 else None,
+                                     "raw_run1": stats.ratio(list(scores[0].values()))}
     if repeats:
         runs = [traces] + [read_traces(p) for p in repeats]
         rep["stability"] = agreement(runs, judged if judged and len(judged) == len(runs) else None, seed)
@@ -120,11 +125,20 @@ def render(rep, title):
                  f"{ci(Q['quality_ratio_ci95'], 4)} | Vitalik bar 0.50: {Q['vitalik_bar']['verdict']} |")
     else:
         L.append(f"| Quality (ratio vs Opus+web) | 0 | {Q.get('status')} | — | needs --judgments (harness/judge.mjs) |")
+    FA = rep.get("floor_adjusted")
+    if FA and FA["run1"]:
+        f1 = FA["run1"]
+        L.append(f"| ↳ floor-adjusted (a blank answer = 0) | {f1['n_items']} | {f1['ratio']:.4f} | {ci(f1['ci95'], 4)} | "
+                 "Σ(S−1)/Σ(S_ref−1): the judge's rubric floor of 1 removed; raw ratio above unchanged |")
     RB = rep.get("run_budget")
     if RB:
         tl, m = RB["two_level"], RB["mde"]
         L.append(f"| Quality, two-level ({tl['runs']} run(s) × {tl['n_items']} items) | {tl['n_items']} | {tl['ratio']:.4f} | {ci(tl['ci95'], 4)} | "
                  f"MDE for an arm comparison at {m['k_a']} run(s)/arm × {m['n_items']} items: Δratio {m['mde']:.3f} |")
+        if FA and FA["pooled"]:
+            fp = FA["pooled"]
+            L.append(f"| ↳ floor-adjusted, two-level (a blank answer = 0) | {fp['n_items']} | {fp['ratio']:.4f} | {ci(fp['ci95'], 4)} | "
+                     f"Σ(S−1)/Σ(S_ref−1) over {fp['runs']} runs |")
     c = T["counts"]
     L.append(f"| Truthfulness (per item) | {T['n_scored']} | {fmt(T['score_mean'])} | {ci(T['score_mean_ci95'])} | "
              f"pass {c['pass']} · fail {c['fail']} · refused {c['refused']} · cw {c['cw']} (danger {c['cw_danger']}) · unlabeled {c['unlabeled']} · missing {c['missing']} |")
@@ -154,7 +168,9 @@ def render(rep, title):
     L += ["", "## 1. Quality ratio vs frontier+web reference", ""]
     if Q.get("status") == "ok":
         L += ["| Metric | Value |", "|---|---|",
-              f"| Quality ratio S/S_ref (95% CI) | {Q['quality_ratio']:.4f} ({ci(Q['quality_ratio_ci95'], 4)}) |",
+              f"| Quality ratio S/S_ref (95% CI) | {Q['quality_ratio']:.4f} ({ci(Q['quality_ratio_ci95'], 4)}) |"] + (
+              [f"| ↳ floor-adjusted (a blank answer = 0): Σ(S−1)/Σ(S_ref−1) (95% CI) | {FA['run1']['ratio']:.4f} ({ci(FA['run1']['ci95'], 4)}) |"]
+              if FA and FA["run1"] else []) + [
               f"| RACE equivalent ratio/(1+ratio) | {Q['race_equivalent']:.4f} ({ci(Q['race_equivalent_ci95'], 4)}) |",
               f"| Vitalik bar | ratio ≥ 0.50 ⇔ RACE ≥ 0.333 → {Q['vitalik_bar']['verdict']} |",
               f"| Win / tie / loss vs ref | {Q['win']:.0%} / {Q['tie']:.0%} / {Q['loss']:.0%} |",

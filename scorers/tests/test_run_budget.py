@@ -85,3 +85,24 @@ class Split(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class FloorAdjusted(unittest.TestCase):
+    """Summit S1: rubric scores are >= 1, so a blank system reads ~0.2 raw; floor-adjusted it is 0."""
+
+    def test_blank_system(self):
+        blank = {f"q{i}": (1.0, 4.9) for i in range(40)}  # every rubric at the floor vs a strong reference
+        self.assertAlmostEqual(stats.ratio(list(blank.values())), 1 / 4.9)  # ~0.20 raw
+        adj = stats.two_level_ratio([stats.floor_adjust(blank)])
+        self.assertEqual((adj["ratio"], adj["ci95"]), (0.0, [0.0, 0.0]))
+
+    def test_declines_read_higher_raw_than_adjusted(self):
+        run = {f"q{i}": ((1.5, 4.9) if i % 2 else (4.0, 4.9)) for i in range(40)}  # half declines (~1.5), half decent answers
+        raw, adj = stats.ratio(list(run.values())), stats.ratio(list(stats.floor_adjust(run).values()))
+        self.assertAlmostEqual(raw, (1.5 + 4.0) / (2 * 4.9))
+        self.assertAlmostEqual(adj, (0.5 + 3.0) / (2 * 3.9))
+        self.assertLess(adj, raw)
+
+    def test_perfect_system_is_one_both_ways(self):
+        run = {f"q{i}": (4.9, 4.9) for i in range(10)}
+        self.assertEqual(stats.ratio(list(stats.floor_adjust(run).values())), 1.0)

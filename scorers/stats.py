@@ -221,3 +221,15 @@ def variance_split(boar_scores_by_run, rejudge=None, identical=None):
             out[key] = {"judge_var": vj, "n": len(pairs), "judge_share": vj / tot["var"] if tot["var"] else None,
                         "generation_share": 1 - vj / tot["var"] if tot["var"] else None}
     return out
+
+
+# ------------------------------------------------------------------ floor-adjusted ratio (Summit S1)
+# The judge schema forces every rubric score >= 1 (judge-core VERDICT_SCHEMA minimum 1), so a blank or declined answer
+# still scores ~1-1.5 and a blank system reads ~0.20 of the reference. Floor-adjusted: Σ(S-1)/Σ(S_ref-1) over the same
+# pairs (both A/B orders already combined into the per-item means), so a blank answer = 0.
+RUBRIC_FLOOR = 1.0
+
+
+def floor_adjust(run):
+    """{item: (boarMean, refMean)} -> the same with the rubric floor subtracted from both sides."""
+    return {i: (b - RUBRIC_FLOOR, r - RUBRIC_FLOOR) for i, (b, r) in run.items()}

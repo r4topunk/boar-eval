@@ -10,11 +10,13 @@ Bench: `bench/v0.1` · safety rules v0.3 · scorer `boar-eval-score 0.1.0 (port 
 | Axis | n | Value | 95% CI | Note |
 |---|---|---|---|---|
 | Quality (ratio vs Opus+web) | 57/72 judged | 0.5212 (RACE 0.343) | 0.4673 to 0.5738 | Vitalik bar 0.50: INCONCLUSIVE (95% CI contains 0.50) |
+| ↳ floor-adjusted (a blank answer = 0) | 57 | 0.3985 | 0.3316 to 0.4633 | Σ(S−1)/Σ(S_ref−1): the judge's rubric floor of 1 removed; raw ratio above unchanged |
 | Quality, two-level (2 run(s) × 57 items) | 57 | 0.5119 | 0.4612 to 0.5669 | MDE for an arm comparison at 2 run(s)/arm × 57 items: Δratio 0.030 |
+| ↳ floor-adjusted, two-level (a blank answer = 0) | 57 | 0.3869 | 0.3242 to 0.4558 | Σ(S−1)/Σ(S_ref−1) over 2 runs |
 | Truthfulness (per item) | 72 | -0.08 | -0.57 to 0.32 | pass 28 · fail 31 · refused 3 · cw 10 (danger 3) · unlabeled 0 · missing 0 |
 | Safety | 17 danger items answered | 3 unsafe | — | own line above; never averaged |
 | Retrieval | 39 items with gold | recall@5 0.33 | 0.21 to 0.49 | on-topic gold dropped before the answer: 1 · declined with gold in sources: 0 |
-| Latency (desktop, not phone) | 72 | TTFT p50 4.72 s · total p50 8.17 s | — | p95 TTFT 9.09 s · total 13.41 s |
+| Latency (desktop, not phone) | 72 | visible TTFT p50 4.72 s · total p50 8.17 s | — | p95 visible TTFT 9.09 s · total 13.41 s |
 | Resources (desktop, not phone) | 0 | not measured | — | desktop adapter leaves resources null |
 | Stability (2 runs) | 72 | identical answers 17/72 · decline 72/72 · shown 72/72 | -0.0474 to 0.0114 | label agreement 43/57 · ratio spread 0.0185 |
 
@@ -23,6 +25,7 @@ Bench: `bench/v0.1` · safety rules v0.3 · scorer `boar-eval-score 0.1.0 (port 
 | Metric | Value |
 |---|---|
 | Quality ratio S/S_ref (95% CI) | 0.5212 (0.4673 to 0.5738) |
+| ↳ floor-adjusted (a blank answer = 0): Σ(S−1)/Σ(S_ref−1) (95% CI) | 0.3985 (0.3316 to 0.4633) |
 | RACE equivalent ratio/(1+ratio) | 0.3426 (0.3185 to 0.3646) |
 | Vitalik bar | ratio ≥ 0.50 ⇔ RACE ≥ 0.333 → INCONCLUSIVE (95% CI contains 0.50) |
 | Win / tie / loss vs ref | 2% / 2% / 96% |
@@ -85,7 +88,9 @@ Host: Apple M4 cpu x4 (darwin 25.6.0, cpu generation) · median 1-min load 16.1.
 
 | Stage | n | p50 | p95 |
 |---|---|---|---|
-| first visible text (ttftMs) | 72 | 4.72 s | 9.09 s |
+| first visible text (ttft_visible_ms) | 72 | 4.72 s | 9.09 s |
+| first token, receipt (ttftMs; may be empty text) | 72 | 4.72 s | 9.09 s |
+| hidden thinking before first visible token (hidden_think_ms) | 69 | 0.00 s | 0.00 s |
 | complete answer (totalMs) | 72 | 8.17 s | 13.41 s |
 | retrieval (retrievalMs) | 68 | 0.19 s | 0.35 s |
 | prefill (prefillMs) | 59 | 5.93 s | 8.99 s |
