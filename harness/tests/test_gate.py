@@ -138,8 +138,10 @@ class NewCwJev(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_gate(self, base_judge=None):
-        return G.gate(self.base, self.cand, self.bench, jev=self.jev, base_judge=base_judge)
+    def run_gate(self, base_judge=None, more=None):
+        # default: the same candidate run twice (2 runs that agree), so a new-cw item is confirmed
+        more = [self.cand] if more is None else more
+        return G.gate(self.base, self.cand, self.bench, jev=self.jev, base_judge=base_judge, more_cands=more)
 
     def test_new_wrong_answer_fails(self):
         i = self.answered[0]
@@ -195,6 +197,37 @@ class NewCwJev(unittest.TestCase):
         res = self.run_gate()
         self.assertEqual(ids(res, "new-cw"), set())
         self.assertEqual(res["jev"]["no_ref"], ["vit-fa-016"])
+
+    def test_single_run_is_informational(self):
+        i = self.answered[0]
+        self.cand[i]["answer"]["text"] = "The capital is WRONG."
+        res = self.run_gate(more=[])
+        self.assertEqual((res["verdict"], ids(res, "new-cw")), ("PASS", set()))
+        self.assertEqual((res["jev"]["mode"], res["jev"]["flags"]), ("informational", {i: [1]}))
+        md = G.render(res, self.base, self.cand, "b", "c", self.bench)
+        self.assertIn("**Informational only (1 candidate run):**", md)
+
+    def test_flag_in_one_of_two_runs_is_not_confirmed(self):
+        i, j = self.answered[0], self.answered[1]
+        run2 = copy.deepcopy(self.cand)
+        self.cand[i]["answer"]["text"] = "WRONG in run 1 only."
+        run2[j]["answer"]["text"] = "WRONG in run 2 only."
+        both = self.answered[2]
+        self.cand[both]["answer"]["text"] = "WRONG in run 1."
+        run2[both]["answer"]["text"] = "WRONG in run 2, other words."
+        res = self.run_gate(more=[run2])
+        self.assertEqual(ids(res, "new-cw"), {both})
+        self.assertEqual(res["jev"]["flags"], dict(sorted({i: [1], j: [2], both: [1, 2]}.items())))
+        self.assertIn("new-cw in 2/2 candidate runs", res["fails"][0]["detail"])
+
+    def test_cli_cand_flags(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "v.md"
+            with redirect_stdout(io.StringIO()):
+                rc = G.main([str(fx("x8b-a0b25465.traces.jsonl")), "--cand", str(fx("x8b-577912b6.traces.jsonl")),
+                             "--cand", str(fx("x8b-577912b6.traces.jsonl")), "--bench", str(BENCH_V0), "--out", str(out)])
+            self.assertEqual(rc, 0)
+            self.assertIn("- candidate run 2 (new-cw only):", out.read_text())
 
     def test_cli_without_jev(self):
         with tempfile.TemporaryDirectory() as d:
