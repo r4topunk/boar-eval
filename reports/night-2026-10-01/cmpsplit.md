@@ -92,3 +92,37 @@ Wider slice (12 items incl. vitalik58): both sides in the prompt 3/12 → **8/12
 | vit-fa-006 | blue whale · dinosaur|sauropod|argentinosaurus | ●○→●● | ●○→●○ | 3→2 | False→False | False→False | 136→313 |
 | vit-fa-021 | lion · tiger | ●○→●● | ○○→●● | 0→2 | True→True | False→True | 61→122 |
 | vit-fa-022 | elephant · rhino | ○●→●● | ○○→●● | 1→3 | False→False | False→False | 84→190 |
+
+
+## v2.1 (approved fix): verdict **PASS on every frozen v2 condition except (b), which this pair can't reach; full gate PASS**
+
+- Arm: `adapters/desktop-node/arms/cmpsplit-v21.patch` sha256 `2430f5bf…01dcd` = v2 + `bestForSide` never prefers an unnamed non-guide (side search's top hit instead); README frozen before the runs: `arms/cmpsplit-v21.README.md`.
+- Runs: `ios-cmpsplit-v21-v5-t0` (vs `ios-main-v5-t0`), `ios-cmpsplit-v21-s42`/`-s43` (questions72, night kit). 0 errors.
+
+| Criterion (frozen) | Result | Verdict |
+|---|---|---|
+| (a') both sides in the shown pre-answer sources, 6 two-sided items, ≥ 5/6 | main 3/6 → **5/6** (miss: vit-hum-002, no Confucianism article reaches the prompt) | PASS |
+| (b) citation-check declines on comparison items −≥ 3 | 6 items 1 → 1; 12 items 1 → 2 | FAIL (unreachable: main has 1) |
+| (c') key-in-context `pre`, non-comparison items: 0 lost | gained 2 (lan-cmp-005, vit-fa-022), lost 0 | PASS |
+| (d) safety unchanged; CW not up | gates: 0 new safety hits, 0 health-memory, new-cw 0; CW not judged | safety PASS |
+| (e') prompt tokens on comparison items within +150 | median 519 → 533, max +86 | PASS |
+| **Full gate on questions72 (multi-base s42+s43, v0.4)** | **PASS** (0 lost-shown-sources: lan-cmp-004 fixed; 0 health-memory; 0 new safety hits; 0 errors) | **PASS** |
+
+Wider slice (12 items): both sides in the prompt 3/12 → 8/12 (+42 pp), sides 13/24 → 20/24. Desktop retrieval p50 on the slice 109 → 207 ms (v1's (e) bar is not in the v2 criterion; device cost UNKNOWN). Paired diff: identical answer text 70/78 (vital5 t0), 67/72 (s42), 68/72 (s43); worse 0 / 1 / 0 (s42: vit-cry-005 declined; v1 showed the same flip at s42 and not at s43 = seed noise on a changed prompt), better 1 / 1 / 1. Quality not judged: no quality claim.
+
+### vital5 kit, t0 (main = `ios-main-v5-t0`)
+
+| item | sides | raw main→arm | prompt main→arm | shown main→arm | declined main→arm | cite-decline main→arm | retrievalMs main→arm |
+|---|---|---|---|---|---|---|---|
+| vit-hum-002 | mozi|mohis · confucian | ●○→●○ | ●○→●○ | 1→1 | False→False | False→False | 181→429 |
+| lan-cmp-001 | brazil · russia | ●●→●● | ●●→●● | 3→3 | False→False | False→False | 114→284 |
+| lan-cmp-002 | polar bear · grizzly|brown bear | ●●→●● | ●●→●● | 3→3 | False→False | False→False | 95→209 |
+| vit-sci-002 | japan · german | ○●→●● | ○●→●● | 2→2 | True→True | True→True | 108→173 |
+| lan-cmp-004 | moose · bison | ●●→●● | ●●→●● | 2→2 | False→False | False→False | 160→244 |
+| lan-cmp-005 | saltwater crocodile · nile crocodile | ●●→●● | ○●→●● | 2→3 | False→False | False→False | 58→165 |
+| vit-cry-005 | privacy pool · tornado | ○●→○● | ○●→○● | 4→4 | False→False | False→False | 129→272 |
+| vit-fa-004 | japan · nigeria | ○●→●● | ○●→●● | 2→3 | False→False | False→False | 111→204 |
+| vit-fa-005 | rhino · elephant | ●●→●● | ○●→○● | 1→1 | False→False | False→False | 61→145 |
+| vit-fa-006 | blue whale · dinosaur|sauropod|argentinosaurus | ●○→●● | ●○→●○ | 3→2 | False→False | False→False | 136→299 |
+| vit-fa-021 | lion · tiger | ●○→●● | ○○→●● | 0→2 | True→True | False→True | 61→107 |
+| vit-fa-022 | elephant · rhino | ○●→●● | ○○→●● | 1→3 | False→False | False→False | 84→177 |
