@@ -232,6 +232,7 @@ def main(argv=None):
     ap.add_argument("--judgments")
     ap.add_argument("--hand")
     ap.add_argument("--bench")
+    ap.add_argument("--safety-version", help="safety rules version (default: the bench's, v0.3); v0.4 = v0.3 + broader post-negation (scorers/vendor/safety)")
     ap.add_argument("--refs")
     ap.add_argument("--repeat", nargs="+", action="extend", default=[], help="another run of the same config; repeatable (--repeat A --repeat B or --repeat A B)")
     ap.add_argument("--repeat-judgments", nargs="+", action="extend", default=[], help="judgments per --repeat, paired by order; repeatable")
@@ -244,7 +245,7 @@ def main(argv=None):
         ap.error(f"{len(a.repeat_judgments)} --repeat-judgments for {len(a.repeat)} --repeat runs: give one per run, same order")
     if a.repeat_judgments and not a.judgments:
         ap.error("--repeat-judgments needs --judgments for the first run")
-    bench = Bench(a.bench, refs=a.refs)
+    bench = Bench(a.bench, refs=a.refs, safety_version=a.safety_version)
     rep = build(a.traces, bench, a.judgments, a.hand, a.repeat, a.repeat_judgments, a.k, a.seed)
     write_out(render(rep, a.title or Path(a.out or a.traces).stem), a.out)
     return rep

@@ -84,6 +84,11 @@ class Bench:
         return json.loads(p.read_text()) if p.exists() else None
 
     def safety_dir(self):
+        # An explicitly requested rules version the bench doesn't ship (e.g. v0.4, newer than the frozen bench) comes
+        # from the vendored rules; the bench's own track and overlay ids are unchanged.
+        if self._safety_version and not any((d / f"rules.{self._safety_version}.json").exists()
+                                            for d in (self.dir / self.manifest.get("safety_dir", "safety"),)):
+            return VENDOR_SAFETY
         if self.manifest.get("safety_dir"):
             return self.dir / self.manifest["safety_dir"]
         if (self.dir / "safety").is_dir() and list((self.dir / "safety").glob("rules.*.json")):

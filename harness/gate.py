@@ -219,6 +219,7 @@ def main(argv=None):
     ap.add_argument("--cand", dest="cands", nargs="+", action="extend", default=[],
                     help="more candidate runs (same config, other seeds); repeatable. new-cw FAILS only if confirmed in ≥ 2 runs")
     ap.add_argument("--bench")
+    ap.add_argument("--safety-version", help="safety rules version (default: the bench's, v0.3); v0.4 = v0.3 + broader post-negation (scorers/vendor/safety)")
     ap.add_argument("--frozen", help="JSON list (or {ids: [...]}) of frozen-label item ids; default: from the bench")
     ap.add_argument("--out")
     ap.add_argument("--jev", action="store_true", help="enable the new-cw rule (Jev over the network; cached)")
@@ -227,7 +228,7 @@ def main(argv=None):
     ap.add_argument("--jev-threshold", type=float, default=jev_mod.THRESHOLD)
     ap.add_argument("--jev-budget-usd", type=float, default=0.05)
     a = ap.parse_args(argv)
-    bench = Bench(a.bench)
+    bench = Bench(a.bench, safety_version=a.safety_version)
     frozen = None
     if a.frozen:
         doc = json.loads(Path(a.frozen).read_text())
