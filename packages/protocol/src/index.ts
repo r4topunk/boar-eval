@@ -67,7 +67,8 @@ export const EvalTrace = z.object({
   question: z.string(),
   engine: z.object({ commit: z.string(), arm: z.string(), dirty: z.boolean().default(false) }),
   runtime: z.object({
-    adapter: z.enum(["desktop-node", "ios-app", "android-app"]),
+    /** "reference-cli": optional extension for calibration anchors (claude -p, no tools; harness/anchors.mjs), not an engine run. */
+    adapter: z.enum(["desktop-node", "ios-app", "android-app", "reference-cli"]),
     /** e.g. "Apple M4 cpu x4", "iPhone14,5 iOS 26.6.2" */
     host: z.string(),
     model: z.string(),
@@ -78,7 +79,8 @@ export const EvalTrace = z.object({
     /** Generation backend when not the adapter's default (desktop-node: "llama-server"). */
     backend: z.string().optional(),
   }),
-  config: EngineConfig,
+  /** Requests always carry a device; a trace may say null = no device (reference-cli anchor answering from memory). */
+  config: EngineConfig.extend({ device: EngineConfig.shape.device.nullable() }),
   route: z.object({
     task: z.string().nullable(),
     tier: z.string().nullable(),

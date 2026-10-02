@@ -44,6 +44,25 @@ describe("protocol v1", () => {
     expect(base.timing).toMatchObject({ firstVisibleMs: 2100, reasoningMs: 1200, reasoningTokens: 300 });
     expect(base.resources?.peakRssMb).toBe(3100.5);
   });
+  it("accepts a reference-cli anchor trace (no device) and still requires a device object or null", () => {
+    const anchor = {
+      protocol: PROTOCOL_VERSION, runId: "anchors-haiku", itemId: "q1", question: "q",
+      engine: { commit: "n/a-anchor", arm: "anchor-haiku" },
+      runtime: { adapter: "reference-cli", host: "claude-code-subscription", model: "claude-haiku-4-5-20251001", sampler: {} },
+      config: { ...config, commit: "n/a-anchor", arm: "anchor-haiku", modelId: "claude-haiku-4-5-20251001", device: null },
+      route: { task: null, tier: null, outcome: "answered", reasonCodes: [] },
+      retrieval: { raw: [], kept: [], dropped: [] },
+      answer: { text: "x", cited: [], shown: [], declined: false, weakSources: false },
+      timing: { ttftMs: null, totalMs: null, retrievalMs: null, prefillMs: null, decodeTokPerSec: null, promptTokens: null, outputTokens: null },
+      createdAt: "2026-10-02T12:00:00Z",
+    };
+    const t = EvalTrace.parse(anchor);
+    expect(t.runtime.adapter).toBe("reference-cli");
+    expect(t.config.device).toBeNull();
+    const { device: _d, ...noDevice } = anchor.config;
+    expect(() => EvalTrace.parse({ ...anchor, config: noDevice })).toThrow();
+    expect(() => EvalTrace.parse({ ...anchor, runtime: { ...anchor.runtime, adapter: "web-cli" } })).toThrow();
+  });
   it("rejects a wrong protocol version", () => {
     expect(() => EvalRequest.parse({ protocol: "0.9", runId: "r", item: { id: "q", question: "x" }, config })).toThrow();
   });

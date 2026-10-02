@@ -18,7 +18,7 @@ _REQUIRED = {
     "answer": ["text", "cited", "shown", "declined", "weakSources"],
     "timing": ["ttftMs", "totalMs", "retrievalMs", "prefillMs", "decodeTokPerSec", "promptTokens", "outputTokens"],
 }
-ADAPTERS = {"desktop-node", "ios-app", "android-app"}
+ADAPTERS = {"desktop-node", "ios-app", "android-app", "reference-cli"}  # reference-cli: anchors (harness/anchors.mjs)
 
 
 class TraceError(ValueError):
