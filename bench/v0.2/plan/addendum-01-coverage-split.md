@@ -12,3 +12,11 @@ Dated 2026-10-02, before any BOAR run on v0.2 and before the items/references fr
 - **Reporting rule:** the judged ratio per class is always shown next to the raw ratio (and the floor-removed and
   above-always-decline views), never alone and never as the headline. No claim decision (E3, K5, the bar) depends on it.
 - **Blindness:** researchers see aggregate counts only; per-item classes stay with the runner.
+
+## Run record (2026-10-02, after the second freeze d8154b6, before any BOAR run on v0.2)
+- Tool: coverage_classes.py fe7ba6a1… executed from rnd/research/sonar/tools/ with its helper key_in_context.py c9124e43…
+  (the helper was not in the first copy; recorded here).
+- Claim kit A: in-kit-key 16 · in-kit-no-key 15 · not-in-kit 79 · unkeyed 0 → output sha256 aa8e5264…7bcd1
+- Kit A + vital5: in-kit-key 30 · in-kit-no-key 44 · not-in-kit 36 · unkeyed 0 → output sha256 e140571a…43bd
+- For comparison, v0.1 public (Sonar, kit A + vital5): 21 / 13 / 18 / 8 unkeyed. v0.2's items sit much more outside kit A
+  (72% not-in-kit). Per-item classes stay in blind/bench-v02/coverage/ (runner only).
