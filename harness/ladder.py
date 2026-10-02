@@ -143,11 +143,21 @@ def main():
         op = next((s for s in anchors if s["short"] == "opus"), None)
         if op:
             r = op["row"]["raw"]
+            gap, fgap = 1 - r["ratio"], 1 - op["row"]["floor"]["ratio"]
+            if r["ci95"][0] > 1:
+                verdict = ("**the web adds nothing this judge can see: Opus from memory scores above Opus + web** "
+                           f"(Δ {-gap:+.3f}, 95% CI {r['ci95'][0] - 1:+.3f} to {r['ci95'][1] - 1:+.3f}; win/tie/loss {op['winTieLoss'][0]:.0%} / {op['winTieLoss'][1]:.0%} / {op['winTieLoss'][2]:.0%}, "
+                           f"position consistency {op['pc']:.0%}: the judge mostly cannot tell them apart)")
+            elif r["ci95"][1] < 1:
+                verdict = f"the web is worth **{gap:.3f}** of the reference score ({fgap:.3f} floor-adjusted)"
+            else:
+                verdict = f"no detectable web effect (CI contains 1.000; point {gap:+.3f})"
             L += ["", f"**What web adds (Opus):** Opus without web scores **{r['ratio']:.3f}** ({ci(r['ci95'])}) of Opus with web; floor-adjusted "
-                  f"{op['row']['floor']['ratio']:.3f}. Same model, same prompt minus the web lines, same judge: the web (plus its "
-                  f"source-checking instruction) is worth **{1 - r['ratio']:.3f}** of the reference score on this bench "
-                  f"({1 - op['row']['floor']['ratio']:.3f} floor-adjusted). Upper bound on what the judge rewards for live retrieval, not a pure web effect "
-                  "(the reference also had a 'verify before answering' instruction and was generated once)."]
+                  f"{op['row']['floor']['ratio']:.3f}. Same model id as the reference (`claude-opus-5-5`, all 60 refs), same prompt minus the web lines, "
+                  f"similar length, same judge: {verdict}. Likely why: the judge (Opus) has no web either, so it scores against its own memory and cannot "
+                  "reward freshness or verified sources; the 'Sources:' block is stripped before judging; and searching costs the reference answer "
+                  "some breadth. This is a property of the judge, not proof that retrieval is useless: items whose truth moved after the training "
+                  "cutoff are rare in v0.1."]
         L += ["", "## Anchor details", "", "| Anchor | pairs judged | win / tie / loss vs ref | position consistency | rubric correctness / completeness / usefulness (ref) | answer words p50 | flagged declines |",
               "|---|---|---|---|---|---|---|"]
         for s in anchors:
@@ -174,9 +184,18 @@ def main():
                 cells.append("—" if v is None else f"{v[0]:.3f} ({v[0] - bc4[c][0]:+.3f})")
             L.append(f"| {c} | {bc4[c][1]} | {bc4[c][0]:.3f} | " + " | ".join(cells) + " |")
 
+    if anchors:
+        L += ["", "## Reading", "",
+              "- **The scale saturates at frontier size.** Sonnet, Opus and Fable from memory all land at or above ~0.95; under judge.v1 a ratio near 1.0 means "
+              "\"as good as a frontier model\", with or without web. The useful span of the bench is always-decline (0.306) → frontier (~1.0).",
+              "- **Where BOAR sits on that span:** Android 4B is ~0.30 of the way from always-decline to the reference (above-decline column), "
+              "Haiku from memory ~0.50, iPhone 1.5B ~0.13. The 0.50 raw bar the project uses is below Haiku-from-memory (0.653).",
+              "- **The gap this judge measures is knowledge + length (it does not reward web):** completeness and usefulness are where BOAR loses most (Android 4B ~2.2 vs ref ~4.9; "
+              "anchors answer at ~200–250 words, the 4B at ~51)."]
     L += ["", "## Caveats", "",
           "- **Claude judges Claude.** The judge is Opus; the anchors are Claude models and the reference is Opus + web. Self-preference "
-          "(style, structure, phrasing shared with the reference) likely inflates the anchors relative to BOAR's Qwen/Gemma answers. "
+          "(the Opus anchor is literally the judge's own model, answering from the judge's own memory) "
+          "and shared style/structure with the reference likely inflate the anchors relative to BOAR's Qwen/Gemma answers. "
           "Read the gap BOAR → anchors as an upper bound until a cross-family judge (the held GPT-5.5 pilot) re-scores it.",
           "- **One run per anchor.** CIs are item-bootstrap only; BOAR rows pool 2 runs. A second anchor run would add generation noise "
           "(BOAR σ²_run ≈ 0.25 → roughly ±0.02–0.03 on the ratio).",
