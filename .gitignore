@@ -6,3 +6,7 @@ __pycache__/
 # Opus+web reference TEXT stays private (Veil, rnd/bench/legal): only hashes/manifests are committed.
 bench/**/refs/*.jsonl
 !bench/**/refs/MANIFEST*.jsonl
+# Test fixtures are real runs over bench v0 / vitalik58 (they include Field Atlas test cases): local only.
+scorers/tests/fixtures/*
+!scorers/tests/fixtures/build_fixtures.py
+!scorers/tests/fixtures/SOURCES.json

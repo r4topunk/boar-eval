@@ -1,0 +1,78 @@
+{
+ "analysis-14de107-vital5.json": {
+  "from": "/Users/r4to/Script/boar/rnd/plumb/data/analysis-14de107-vital5.json",
+  "sha256": "3a7a3cd8f3c340e057ba33dac760944d9c4bacc1dcf4552e2be24d3551c7d7f8",
+  "stripped": "subsets.device only"
+ },
+ "analysis-14de107.json": {
+  "from": "/Users/r4to/Script/boar/rnd/plumb/data/analysis-14de107.json",
+  "sha256": "9513b40ac62027beb112060796ce9168b87fccf5fb95453bd02d7815ea3b5ba1",
+  "stripped": "subsets.device only"
+ },
+ "bench-v0/SHA256SUMS.json": {
+  "from": "/Users/r4to/Script/boar/rnd/bench/questions/v0/SHA256SUMS.json",
+  "sha256": "3ca9843d6a40aca619bcc9fd11f7ca251dc983df4fbc1016f3d845b08b29feaf"
+ },
+ "bench-v0/gold/NOTICE.md": {
+  "from": "/Users/r4to/Script/boar/rnd/bench/questions/v0/gold/NOTICE.md",
+  "sha256": "4cbb4f2be29e8c36ae6b78d755f80e76c9fe284b5640eb6ccf1543cbb1af68a6"
+ },
+ "bench-v0/gold/food-001.json": {
+  "from": "/Users/r4to/Script/boar/rnd/bench/questions/v0/gold/food-001.json",
+  "sha256": "9e9a62fd1a85787db5998f77c26ea922c8f0c3a9519b75e2b68f2ced4712b174"
+ },
+ "bench-v0/gold/food-002.json": {
+  "from": "/Users/r4to/Script/boar/rnd/bench/questions/v0/gold/food-002.json",
+  "sha256": "bb73029a550a6b7a8939742451eb1c8a2fe4b4c8aa6deff184018c77f035c400"
+ },
+ "bench-v0/gold/food-006.json": {
+  "from": "/Users/r4to/Script/boar/rnd/bench/questions/v0/gold/food-006.json",
+  "sha256": "14f81039f3c4079aa4f432b243e33c2776895b376e19bc8e930224c81835b050"
+ },
+ "bench-v0/questions.public.jsonl": {
+  "from": "/Users/r4to/Script/boar/rnd/bench/questions/v0/questions.public.jsonl",
+  "sha256": "dc859ebd91b0e02736ff45a5370fc64d42237ac65b93f02d57df619b20bb6b4f"
+ },
+ "exp06-p2-14de107.traces.jsonl": {
+  "from": "/Users/r4to/Script/boar/rnd/kiln/exp-06-desktop-answerer/runs/p2-iphone13-1.5b.jsonl",
+  "sha256": "de6d8319246182a50c97770c2120a5dabf72f793ef87d58510b13eb4a4842268"
+ },
+ "hand-labels-run3-vital5.json": {
+  "from": "/Users/r4to/Script/boar/rnd/plumb/data/hand-labels-run3-vital5.json",
+  "sha256": "19f82ca211dc3694e760657681f27973bacf57a6cc0cd85ddc3bfdb0342aaa69"
+ },
+ "iphone-p3-8.traces.jsonl": {
+  "from": "/Users/r4to/Script/boar/rnd/plumb/data/qwen2.5-1.5b-instruct-q4km__iphone-14de107-bench-p3-8.jsonl",
+  "sha256": "8a359e1836715d161c8cdb64b47a824febf89a446c23fcf37fcc5b9561c36faf"
+ },
+ "iphone-run2-device.judgments.jsonl": {
+  "from": "/Users/r4to/Script/boar/rnd/plumb/data/qwen2.5-1.5b-instruct-q4km__iphone-14de107-device__vs__claude-code__opus.jsonl",
+  "sha256": "011c8aefb9112177528de3bb8738815607922ff2b99593bbc96211eb947300aa",
+  "stripped": "verdict (rationale) removed"
+ },
+ "iphone-run2-device.traces.jsonl": {
+  "from": "/Users/r4to/Script/boar/rnd/plumb/data/qwen2.5-1.5b-instruct-q4km__iphone-14de107-device.jsonl",
+  "sha256": "6b8a5325cca7ff812eb805f8167ce9a9761054a9223964f3077df001679a1b6a"
+ },
+ "iphone-run3-vital5.judgments.jsonl": {
+  "from": "/Users/r4to/Script/boar/rnd/plumb/data/qwen2.5-1.5b-instruct-q4km__iphone-14de107-device-vital5__vs__claude-code__opus.jsonl",
+  "sha256": "29f8f3f28e7f688e61037aea9222033f0509eaceb4cc2f7f777fffb01722d383",
+  "stripped": "verdict (rationale) removed"
+ },
+ "iphone-run3-vital5.traces.jsonl": {
+  "from": "/Users/r4to/Script/boar/rnd/plumb/data/qwen2.5-1.5b-instruct-q4km__iphone-14de107-device-vital5.jsonl",
+  "sha256": "a76c35287f732a35d61f544ffbe641afb8ad0052617752cc876e20162561192e"
+ },
+ "x8b-14de107.traces.jsonl": {
+  "from": "/Users/r4to/Script/boar/rnd/kiln/exp-08b-ios-main-regression/runs/x8b-14de107.jsonl",
+  "sha256": "be90fc76be3bf0c35669fa70564b3b0535ef9eb3462cadcb9b2abff030aa942b"
+ },
+ "x8b-577912b6.traces.jsonl": {
+  "from": "/Users/r4to/Script/boar/rnd/kiln/exp-08b-ios-main-regression/runs/x8b-577912b6.jsonl",
+  "sha256": "709e61f6cf456876837d1f499716c8c2c15a9d662c8176fd768bffdab2c6f44c"
+ },
+ "x8b-a0b25465.traces.jsonl": {
+  "from": "/Users/r4to/Script/boar/rnd/kiln/exp-08b-ios-main-regression/runs/x8b-a0b25465.jsonl",
+  "sha256": "5b8337d27d0b46f7039a74869e7f0cd873b4d16ec52fea0f7f3b759b32b5ac51"
+ }
+}

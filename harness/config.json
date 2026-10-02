@@ -1,0 +1,4 @@
+{
+ "bench": "../rnd/bench/questions/v0",
+ "_note": "bench dir, relative to the repo root. Switch to bench v0.1 with \"bench/v0.1\" (or pass --bench / set BOAR_EVAL_BENCH)."
+}
