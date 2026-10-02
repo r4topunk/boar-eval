@@ -75,9 +75,18 @@ export const EvalTrace = z.object({
     /** Versions of the native runtime pieces (node-llama-cpp 3.21.1, llama.rn 0.13.0-rc.6…). */
     versions: z.record(z.string(), z.string()).default({}),
     loadAvg1m: z.number().optional(),
+    /** Generation backend when not the adapter's default (desktop-node: "llama-server"). */
+    backend: z.string().optional(),
   }),
   config: EngineConfig,
-  route: z.object({ task: z.string().nullable(), tier: z.string().nullable(), outcome: z.string().nullable(), reasonCodes: z.array(z.string()) }),
+  route: z.object({
+    task: z.string().nullable(),
+    tier: z.string().nullable(),
+    outcome: z.string().nullable(),
+    reasonCodes: z.array(z.string()),
+    /** Hidden reasoning went past the item's thinking budget (the app would have forced the end tag): not app-faithful. */
+    thinkingBudgetExceeded: z.boolean().optional(),
+  }),
   retrieval: z.object({
     /** What the retriever returned, before the engine's gates and filters. */
     raw: z.array(SourceRef),
@@ -104,8 +113,14 @@ export const EvalTrace = z.object({
     decodeTokPerSec: z.number().nullable(),
     promptTokens: z.number().nullable(),
     outputTokens: z.number().nullable(),
+    /** First non-blank VISIBLE text since the answer started (hidden reasoning excluded). Optional: backends that split it. */
+    firstVisibleMs: z.number().nullable().optional(),
+    /** Hidden reasoning time before that visible text (0 = none). */
+    reasoningMs: z.number().nullable().optional(),
+    /** Hidden reasoning tokens over the answer's generations. */
+    reasoningTokens: z.number().nullable().optional(),
   }),
-  /** Device adapters only; desktop leaves it null (its numbers are not phone numbers). */
+  /** Device adapters; desktop-node only with --backend server (llama-server's peak RSS, a desktop number, not a phone one). */
   resources: z.object({ peakRssMb: z.number().nullable(), thermal: z.string().nullable(), sustainedRatio: z.number().nullable() }).nullable().default(null),
   events: z.array(EvalEvent).default([]),
   error: z.object({ code: z.string(), message: z.string() }).nullable().default(null),

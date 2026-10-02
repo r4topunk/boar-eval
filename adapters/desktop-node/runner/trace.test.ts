@@ -24,6 +24,8 @@ describe("events", () => {
     const s = mapEvent({ type: "sources", answerId: "x", tier: "fast", sources: [{ title: "T", text: "body", relevance: 0.5, score: 3 }] }, 1);
     expect(s).toEqual({ tMs: 1, type: "sources", tier: "fast", sources: [{ title: "T", section: null, source: null, similarity: null, relevance: 0.5 }] });
     expect(mapEvent({ type: "done", answerId: "x", tier: "fast", cited: [1] }, 9).type).toBe("done");
+    const withText = mapEvent({ type: "sources", tier: "fast", sources: [{ title: "T", body: "kept sentence." }] }, 2, true);
+    expect((withText.sources as { text?: string }[])[0].text).toBe("kept sentence.");
   });
   it("caps token events keeping head/tail and one marker", () => {
     const ev: TraceEvent[] = [{ tMs: 0, type: "sources", sources: [] }, ...Array.from({ length: 10 }, (_, i) => ({ tMs: i + 1, type: "token" as const, text: `t${i}` })), { tMs: 20, type: "done" }];

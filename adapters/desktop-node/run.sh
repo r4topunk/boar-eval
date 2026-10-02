@@ -3,13 +3,17 @@
 # request; every line is then EvalTrace.parse()d on the MacBook (scripts/validate.ts) and the script fails on any
 # invalid line or a missing/extra item.
 # Usage (MacBook): adapters/desktop-node/run.sh --commit <sha> [--arm label] --requests requests.jsonl --out traces.jsonl
-#                  [--ids a,b] [--threads 4]
+#                  [--ids a,b] [--threads 4] [--backend server --server-bin ~/boar/spikes/llama-b11010/build-cpu/bin/llama-server]
+# BOAR_EVAL_RUNNER_DIR (default be): the runner directory inside the tree (setup.sh deploys it), e.g. be-srv for a
+# runner under test next to the one queued runs use.
 # Outputs: <out> and <out minus .jsonl>.log. Keep them under boar-eval/runs/desktop-node/<runId>/ (gitignored).
 # HEAVY_CLASS defaults to "short" (a 54-item run takes ~3 min); set HEAVY_CLASS=normal for long runs.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="${BOAR_APP:-/Users/r4to/Script/boar/boar-app}"
 HOST="${BOAR_EVAL_HOST:-r4toMacMini}"
+BE="${BOAR_EVAL_RUNNER_DIR:-be}"
+[[ "$BE" =~ ^be[A-Za-z0-9._-]*$ ]] || { echo "run.sh: BOAR_EVAL_RUNNER_DIR must match be[A-Za-z0-9._-]*" >&2; exit 2; }
 
 SHA=""; ARM="main"; REQ=""; OUT=""; IDS=""; EXTRA=()
 while [[ $# -gt 0 ]]; do
@@ -19,7 +23,8 @@ while [[ $# -gt 0 ]]; do
     --requests) REQ="$2"; shift 2 ;;
     --out) OUT="$2"; shift 2 ;;
     --ids) IDS="$2"; shift 2 ;;
-    --threads|--timeout-ms|--token-events-max) EXTRA+=("$1" "$2"); shift 2 ;;
+    --threads|--timeout-ms|--token-events-max|--backend|--server-bin) EXTRA+=("$1" "$2"); shift 2 ;;
+    --event-source-text) EXTRA+=("$1"); shift ;;
     *) echo "run.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -27,11 +32,11 @@ done
 FULL="$(git -C "$APP" rev-parse --verify "${SHA}^{commit}")"
 NAME="be-${FULL:0:8}"; [[ "$ARM" != main ]] && NAME="${NAME}-${ARM}"
 DST="boar/kiln/$NAME"
-ssh -n "$HOST" "test -f ~/$DST/COMMIT && test -f ~/$DST/be/adapter.ts" || { echo "run.sh: no tree $HOST:~/$DST; run setup.sh $SHA first" >&2; exit 1; }
+ssh -n "$HOST" "test -f ~/$DST/COMMIT && test -f ~/$DST/$BE/adapter.ts" || { echo "run.sh: no tree $HOST:~/$DST; run setup.sh $SHA first" >&2; exit 1; }
 
 RUN_ID="$(head -1 "$REQ" | python3 -c 'import json,sys; print(json.load(sys.stdin)["runId"])')"
 [[ "$RUN_ID" =~ ^[A-Za-z0-9._+-]+$ ]] || { echo "run.sh: runId must match [A-Za-z0-9._+-]+" >&2; exit 2; }
-REMOTE="be/runs/$RUN_ID"
+REMOTE="$BE/runs/$RUN_ID"
 mkdir -p "$(dirname "$OUT")"
 LOG="${OUT%.jsonl}.log"
 ssh -n "$HOST" "mkdir -p ~/$DST/$REMOTE"
@@ -39,11 +44,12 @@ scp -q "$REQ" "$HOST:$DST/$REMOTE/requests.jsonl"
 
 ARGS="--requests $REMOTE/requests.jsonl --out $REMOTE/traces.jsonl ${IDS:+--ids $IDS} ${EXTRA[*]:-}"
 set +e
-ssh -n "$HOST" "bash -lc 'cd ~/$DST && HEAVY_CLASS=${HEAVY_CLASS:-short} ~/boar/bin/heavy Kiln be/node_modules/.bin/tsx be/adapter.ts $ARGS > $REMOTE/run.log 2>&1'"
+ssh -n "$HOST" "bash -lc 'cd ~/$DST && HEAVY_CLASS=${HEAVY_CLASS:-short} ~/boar/bin/heavy Kiln $BE/node_modules/.bin/tsx $BE/adapter.ts $ARGS > $REMOTE/run.log 2>&1'"
 RC=$?
 set -e
 scp -q "$HOST:$DST/$REMOTE/run.log" "$LOG" || true
 if [[ $RC -ne 0 ]]; then echo "run.sh: remote run failed (rc=$RC); tail of $LOG:" >&2; tail -20 "$LOG" >&2; exit $RC; fi
 scp -q "$HOST:$DST/$REMOTE/traces.jsonl" "$OUT"
+scp -q "$HOST:$DST/$REMOTE/traces.server.log" "${OUT%.jsonl}.server.log" 2>/dev/null || true
 pnpm -s -C "$HERE" exec tsx scripts/validate.ts "$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")" \
   --requests "$(cd "$(dirname "$REQ")" && pwd)/$(basename "$REQ")" ${IDS:+--ids "$IDS"}

@@ -24,6 +24,7 @@ pnpm -s -C adapters/desktop-node exec tsx scripts/parity-exp06.ts /abs/exp06-row
 | `run.sh` | uploads requests to `<tree>/be/runs/<runId>/`, runs `be/adapter.ts` through `~/boar/bin/heavy Kiln`, fetches `traces.jsonl` + `.log`, runs `scripts/validate.ts` (fails on an invalid line, a missing or an extra item) |
 | `runner/adapter.ts` | the runner (mini side). Checks the tree's COMMIT/ARM against the requests, the model/embedding sha256 and every kit pack's sha256 (`<id>.sqlite` in `BOAR_EVAL_PACK_DIRS`, default `~/boar/shared-data/{packs,crypto}`) |
 | `runner/trace.ts` | pure event/retrieval helpers (unit-tested) |
+| `runner/server.ts` | `--backend server` pure helpers: request bodies, SSE parsing, reasoning/content split, RSS sampler (unit-tested) |
 | `runner/app-shims/` | exp-06 shims: expo-sqlite → `node:sqlite`, expo-file-system → fs, llama.rn embeddings → node-llama-cpp, ram-monitor → simulated RAM (`BOAR_EVAL_RAM_BYTES`), react-native → simulated platform |
 | `configs/` | the P2 iPhone 13 profile on 14de107 / 0cfd4a77 / temperature 0 / main+46 |
 | `arms/main+46.patch` | `git diff dc3866f5^ 0ccc4911` (#46 hypothermia), sha256 `88df66f3…` |
@@ -37,6 +38,25 @@ pnpm -s -C adapters/desktop-node exec tsx scripts/parity-exp06.ts /abs/exp06-row
 - `timing`: `ttftMs`/`retrievalMs` from the engine's receipt (an instant snippet counts as first text), `totalMs` measured around `answer()`, `prefillMs`/`promptTokens`/`decodeTokPerSec` from the last generation, `outputTokens` summed over generations. Desktop numbers, never phone numbers.
 - `runtime.sampler`: the last generation's effective temperature (request override, else the engine's, default 0.7) and the seed. `versions`: node-llama-cpp, node, engine (full sha), adapter (sha256 of runner code), protocol, model/embedding sha256, corpus, `engine.patch.sha256` on an arm. `resources: null`.
 - `engine.dirty` = true when the tree carries an arm patch.
+
+## `--backend server` (llama-server instead of node-llama-cpp)
+
+Generation through a pinned `llama-server` over HTTP/SSE, behind the same `AnswerEngine` (`makeServerEngine` in `runner/adapter.ts`, pure helpers in `runner/server.ts`). Use it for architectures node-llama-cpp's bundled llama.cpp lacks (Maple), or to get hidden-reasoning time and peak RSS. The default (`--backend node`) is unchanged. Spec: `rnd/research/anvil/specs/adapter-llama-server-backend.md`; validation: `reports/night-2026-10-01/server-backend.md`.
+
+```bash
+# binary (once; ~210 MB source + 54 s build in the heavy queue): rnd/kiln/exp-01-inram-moe-reader/harness/build-b11010.sh
+# runner in a side dir so be/ (and the adapter sha its queued runs pin) stays as is
+BOAR_EVAL_RUNNER_DIR=be-srv adapters/desktop-node/setup.sh 0cfd4a77
+BOAR_EVAL_RUNNER_DIR=be-srv HEAVY_CLASS=normal adapters/desktop-node/run.sh --commit 0cfd4a77 --requests r.jsonl --out t.jsonl \
+  --backend server --server-bin ~/boar/spikes/llama-b11010/build-cpu/bin/llama-server
+```
+
+- Server, once per run: `-m <gguf> -t N -tb N -c 4096 -ngl 0 -np 1 --jinja --no-webui --cache-ram 0 --reasoning-format deepseek` on a free localhost port. `modelLoadMs` = until `GET /health` is 200. The template comes from `GET /props`. The server log is `<out>.server.log`. The server is killed on exit, error or signal.
+- Per generate: `POST /v1/chat/completions` (messages) or `POST /completion` (prompt, same stop fallback), `stream: true`, `cache_prompt: false`. `max_tokens` and the sampler are the node path's (temp override → engine → 0.7, top_k 40, top_p 0.95, min_p 0.05, seed). `chat_template_kwargs.enable_thinking=false` only when the engine says `enableThinking: false`.
+- SSE: `delta.reasoning_content` is hidden, counted (1 chunk ≈ 1 token) and never sent to `onToken`. `delta.content` is what the app sees. The final `timings` fill prefill/decode.
+- **Thinking budget:** b11010 takes a **per-request** `thinking_budget_tokens` (server-common.cpp, the same reasoning-budget sampler as llama.rn). It is sent with the app's budget message whenever the engine sets `thinkingBudget`, so the end tag is forced at the budget as on the phone, but only for templates that declare thinking tags. Fallback: an item whose hidden tokens still exceed the budget gets `route.thinkingBudgetExceeded: true`, meaning it is not app-faithful.
+- Extra trace fields (optional in the protocol, server backend only): `runtime.backend = "llama-server"`, `versions["llama-server"]`, `timing.firstVisibleMs` (first non-blank visible text since `answer()`), `timing.reasoningMs` (hidden thinking before it, 0 if none), `timing.reasoningTokens`, `route.thinkingBudgetExceeded`, `resources.peakRssMb` (the server's RSS, `ps` every 250 ms during the item's generations; desktop number). The run's idle and peak RSS are in the last log line. Generation events also carry `reasoningTokens`, `firstTextMs` and `firstReasoningMs`.
+- Not comparable across backends at temperature > 0 (sampler chains differ). Hold the backend fixed within a comparison.
 
 ## Limits (same as exp-06 §4)
 

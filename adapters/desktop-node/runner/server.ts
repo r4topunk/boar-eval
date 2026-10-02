@@ -1,0 +1,192 @@
+/**
+ * Pure pieces of the llama-server generation backend (`--backend server`): request bodies, SSE parsing, the
+ * reasoning/content split, and the RSS sampler. No I/O here except through injected functions (unit-tested).
+ * Spec: rnd/research/anvil/specs/adapter-llama-server-backend.md.
+ */
+
+/** The app's literal (src/inference/LlamaEngine.ts THINKING_BUDGET_MESSAGE, not exported there). */
+export const THINKING_BUDGET_MESSAGE = "\nI have thought enough; answering now.\n";
+
+export interface GenOpts {
+  messages?: { role: string; content: string }[];
+  prompt?: string;
+  nPredict?: number;
+  thinkingBudget?: number;
+  enableThinking?: boolean;
+  stop?: string[];
+  temperature?: number;
+}
+
+/** Same arithmetic as the node path (and llama.rn's n_predict). */
+export function maxTokensFor(o: GenOpts) {
+  return (o.nPredict ?? 512) + (o.enableThinking === false ? 0 : o.thinkingBudget ?? 0);
+}
+
+/** Sampler identical to the node path: request override, else the engine's, else 0.7; top_k 40, top_p 0.95, min_p 0.05. */
+export function samplerFor(o: GenOpts, temp: number | undefined, seed: number) {
+  return { temperature: temp ?? o.temperature ?? 0.7, top_k: 40, top_p: 0.95, min_p: 0.05, seed };
+}
+
+/** POST /v1/chat/completions body (o.messages) or POST /completion body (o.prompt). */
+export function requestFor(o: GenOpts, temp: number | undefined, seed: number): { path: string; body: Record<string, unknown> } {
+  const sampler = samplerFor(o, temp, seed);
+  if (o.messages) {
+    const budget = o.enableThinking !== false && o.thinkingBudget ? o.thinkingBudget : undefined;
+    return {
+      path: "/v1/chat/completions",
+      body: {
+        messages: o.messages,
+        stream: true,
+        max_tokens: maxTokensFor(o),
+        ...sampler,
+        cache_prompt: false,
+        ...(o.stop ? { stop: o.stop } : {}),
+        // b11010 enforces this per request (server-common.cpp: thinking_budget_tokens -> reasoning budget sampler) when
+        // the template exposes thinking tags, forcing the end tag like llama.rn does. Otherwise only the flag catches it.
+        ...(budget ? { thinking_budget_tokens: budget, reasoning_budget_message: THINKING_BUDGET_MESSAGE } : {}),
+        ...(o.enableThinking === false ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+      },
+    };
+  }
+  return {
+    path: "/completion",
+    body: { prompt: o.prompt ?? "", stream: true, n_predict: maxTokensFor(o), ...sampler, cache_prompt: false,
+            stop: o.stop ?? ["\nUser:", "\nQuestion:"] },
+  };
+}
+
+/** Split an SSE buffer into complete `data:` payloads; `rest` is the trailing partial line. */
+export function sseData(buf: string): { datas: string[]; rest: string } {
+  const lines = buf.split("\n");
+  const rest = lines.pop() ?? "";
+  const datas: string[] = [];
+  for (const raw of lines) {
+    const line = raw.replace(/\r$/, "");
+    if (line.startsWith("data:")) datas.push(line.slice(5).trimStart());
+  }
+  return { datas, rest };
+}
+
+export interface ServerTimings { promptTokens: number; promptMs: number; predictedTokens: number; predictedMs: number }
+
+export interface StreamState {
+  content: string;
+  reasoning: string;
+  /** reasoning_content chunks (llama-server streams one token per chunk, so ≈ tokens). */
+  reasoningTokens: number;
+  firstReasoningMs: number | null;
+  /** First chunk whose visible content is not whitespace (the node path's firstTextMs). */
+  firstTextMs: number | null;
+  timings: ServerTimings | null;
+  finishReason: string | null;
+  done: boolean;
+}
+
+export const newStreamState = (): StreamState => ({
+  content: "", reasoning: "", reasoningTokens: 0, firstReasoningMs: null, firstTextMs: null, timings: null, finishReason: null, done: false,
+});
+
+/**
+ * Apply one SSE `data:` payload at time tMs. Chat chunks: choices[0].delta.{reasoning_content,content};
+ * /completion chunks: {content, stop}. Visible text goes to onText; reasoning never does. Returns false on non-JSON.
+ */
+export function applyData(st: StreamState, data: string, tMs: number, onText?: (c: string) => void): boolean {
+  if (data === "[DONE]") {
+    st.done = true;
+    return true;
+  }
+  let j: any;
+  try {
+    j = JSON.parse(data);
+  } catch {
+    return false;
+  }
+  if (j.error) throw new Error(`llama-server: ${j.error.message ?? JSON.stringify(j.error)}`);
+  const choice = j.choices?.[0];
+  const reasoning: string | undefined = choice?.delta?.reasoning_content ?? undefined;
+  const content: string | undefined = choice ? choice.delta?.content ?? undefined : typeof j.content === "string" ? j.content : undefined;
+  if (reasoning) {
+    if (st.firstReasoningMs === null) st.firstReasoningMs = tMs;
+    st.reasoning += reasoning;
+    st.reasoningTokens++;
+  }
+  if (content) {
+    if (st.firstTextMs === null && content.trim() !== "") st.firstTextMs = tMs;
+    st.content += content;
+    onText?.(content);
+  }
+  if (choice?.finish_reason) st.finishReason = choice.finish_reason;
+  if (j.stop === true) st.done = true;
+  const t = j.timings;
+  if (t && typeof t.prompt_n === "number") {
+    st.timings = { promptTokens: t.prompt_n, promptMs: t.prompt_ms, predictedTokens: t.predicted_n, predictedMs: t.predicted_ms };
+  }
+  return true;
+}
+
+/** Reasoning beyond the per-item budget = the item is not app-faithful (the app forces the end tag at the budget). */
+export function budgetExceeded(reasoningTokens: number, budget: number | undefined, enableThinking: boolean | undefined) {
+  return enableThinking !== false && !!budget && reasoningTokens > budget;
+}
+
+/** `llama-server --version` output -> "4bc272f (0.4.1-dev build 1)", prefixed by a git tag when known. */
+export function serverVersion(versionText: string, tag?: string | null) {
+  const m = /version:\s*(\S+)\s*\(build\s*(\d+),\s*commit\s*([0-9a-f]+)\)/.exec(versionText);
+  if (!m) return versionText.trim().split("\n").pop() ?? "unknown";
+  return `${tag ? `${tag} ` : ""}(${m[3]}; ${m[1]} build ${m[2]})`;
+}
+
+/**
+ * Peak RSS of a process, sampled every intervalMs while started (ps -o rss= -p <pid>, KiB). readRssKb and the timer
+ * functions are injected so the sampler is testable without a process.
+ */
+export function rssSampler(
+  readRssKb: () => Promise<number | null>,
+  intervalMs = 250,
+  timers: { set: (f: () => void, ms: number) => unknown; clear: (h: unknown) => void } = {
+    set: (f, ms) => setInterval(f, ms),
+    clear: (h) => clearInterval(h as NodeJS.Timeout),
+  },
+) {
+  let handle: unknown = null;
+  let windowPeakKb = 0;
+  let runPeakKb = 0;
+  let inflight: Promise<void> | null = null;
+  const sample = () => {
+    if (inflight) return inflight;
+    inflight = readRssKb()
+      .then((kb) => {
+        if (kb && kb > 0) {
+          windowPeakKb = Math.max(windowPeakKb, kb);
+          runPeakKb = Math.max(runPeakKb, kb);
+        }
+      })
+      .catch(() => {})
+      .finally(() => (inflight = null));
+    return inflight;
+  };
+  return {
+    /** Start a window (one generate). Takes a first sample immediately. */
+    start() {
+      windowPeakKb = 0;
+      void sample();
+      if (handle === null) handle = timers.set(() => void sample(), intervalMs);
+    },
+    /** Stop the window; one last sample; returns the window's peak in bytes (null if nothing was read). */
+    async stop(): Promise<number | null> {
+      if (handle !== null) timers.clear(handle);
+      handle = null;
+      await sample();
+      return windowPeakKb ? windowPeakKb * 1024 : null;
+    },
+    sample,
+    get runPeakBytes() {
+      return runPeakKb ? runPeakKb * 1024 : null;
+    },
+  };
+}
+
+export const parsePsRss = (out: string): number | null => {
+  const n = parseInt(out.trim(), 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};

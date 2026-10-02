@@ -56,14 +56,20 @@ const CARRIED = new Set(["sources", "token", "instant", "warning", "done"]);
  * - `answerId` (wall-clock based) and `at` (absolute performance.now()) are dropped: `tMs` replaces them;
  * - event types outside the protocol enum (stage, location, places, deep_available) become `type: "other"` with
  *   `kind: <engine type>`;
- * - source lists keep { title, section, source, similarity, relevance } per source, not the passage text.
+ * - source lists keep { title, section, source, similarity, relevance } per source, not the passage text (unless
+ *   sourceText: then `text` = the passage body as the engine placed it, after compression).
  */
-export function mapEvent(e: Record<string, unknown>, tMs: number): TraceEvent {
+export function mapEvent(e: Record<string, unknown>, tMs: number, sourceText = false): TraceEvent {
   const { answerId: _id, at: _at, type, ...rest } = e;
   const t = String(type);
   const out: TraceEvent = CARRIED.has(t) ? { tMs, type: t as ProtocolEventType, ...rest } : { tMs, type: "other", kind: t, ...rest };
   if (Array.isArray(rest.sources)) {
-    out.sources = (rest.sources as ChunkLike[]).map((c) => ({ ...sourceRef(c), ...(num(c.relevance) !== null ? { relevance: num(c.relevance) } : {}) }));
+    out.sources = (rest.sources as (ChunkLike & { body?: unknown })[]).map((c) => ({
+      ...sourceRef(c),
+      ...(num(c.relevance) !== null ? { relevance: num(c.relevance) } : {}),
+      // --event-source-text: the passage as placed in the prompt (after compression), for exact key-in-context.
+      ...(sourceText && typeof c.body === "string" ? { text: c.body } : {}),
+    }));
   }
   return out;
 }

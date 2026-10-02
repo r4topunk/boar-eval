@@ -23,6 +23,26 @@ describe("protocol v1", () => {
     });
     expect(t.resources).toBeNull();
     expect(t.retrieval.raw[0].section).toBeNull();
+    expect("firstVisibleMs" in t.timing).toBe(false);
+  });
+  it("keeps the optional server-backend fields (llama-server: hidden reasoning, budget flag, peak RSS)", () => {
+    const base = EvalTrace.parse({
+      protocol: PROTOCOL_VERSION, runId: "r1", itemId: "q1", question: "q",
+      engine: { commit: "0cfd4a77", arm: "main" },
+      runtime: { adapter: "desktop-node", backend: "llama-server", host: "h", model: "m", sampler: {}, versions: { "llama-server": "b11010 (4bc272f; 0.4.1-dev build 1)" } },
+      config,
+      route: { task: null, tier: "fast", outcome: "success", reasonCodes: [], thinkingBudgetExceeded: true },
+      retrieval: { raw: [], kept: [], dropped: [] },
+      answer: { text: "x", cited: [], shown: [], declined: false, weakSources: false },
+      timing: { ttftMs: 900, totalMs: 1500, retrievalMs: 80, prefillMs: 600, decodeTokPerSec: 55, promptTokens: 300, outputTokens: 6,
+                firstVisibleMs: 2100, reasoningMs: 1200, reasoningTokens: 300 },
+      resources: { peakRssMb: 3100.5, thermal: null, sustainedRatio: null },
+      createdAt: "2026-10-02T03:00:00Z",
+    });
+    expect(base.runtime.backend).toBe("llama-server");
+    expect(base.route.thinkingBudgetExceeded).toBe(true);
+    expect(base.timing).toMatchObject({ firstVisibleMs: 2100, reasoningMs: 1200, reasoningTokens: 300 });
+    expect(base.resources?.peakRssMb).toBe(3100.5);
   });
   it("rejects a wrong protocol version", () => {
     expect(() => EvalRequest.parse({ protocol: "0.9", runId: "r", item: { id: "q", question: "x" }, config })).toThrow();

@@ -1,0 +1,595 @@
+diff --git a/src/rag/queryVector.ts b/src/rag/queryVector.ts
+new file mode 100644
+index 00000000..3716e017
+--- /dev/null
++++ b/src/rag/queryVector.ts
+@@ -0,0 +1,42 @@
++/**
++ * Query vectors retrieval already computed, kept so a classifier on the same text (the danger detector,
++ * src/routing/dangerDetector.ts) reuses them instead of embedding the question again.
++ *
++ * Pure on purpose: retrieve.ts registers the embedder and remembers every vector it computes; the
++ * answerer reads them here without importing the native embedding engine (its deps stay injectable).
++ * With no embedder registered (unit tests, a build without retrieval) queryVectorFor returns undefined.
++ */
++export type QueryEmbedder = (text: string) => Promise<Float32Array>;
++
++/** A few answers' worth: retrieve() embeds 1-2 texts per question (PT: the English names too). */
++const KEEP = 8;
++let embedder: QueryEmbedder | null = null;
++const recent = new Map<string, Float32Array>();
++
++export function registerQueryEmbedder(fn: QueryEmbedder | null): void {
++  embedder = fn;
++}
++
++export function rememberQueryVector(text: string, vec: Float32Array): void {
++  recent.delete(text);
++  recent.set(text, vec);
++  while (recent.size > KEEP) recent.delete(recent.keys().next().value as string);
++}
++
++/** The text's vector: the one retrieval computed for this exact text, else one embedding call; undefined if neither works. */
++export async function queryVectorFor(text: string): Promise<Float32Array | undefined> {
++  const hit = recent.get(text);
++  if (hit) return hit;
++  if (!embedder) return undefined;
++  try {
++    const vec = await embedder(text);
++    rememberQueryVector(text, vec);
++    return vec;
++  } catch {
++    return undefined;
++  }
++}
++
++export function clearQueryVectors(): void {
++  recent.clear();
++}
+diff --git a/src/rag/retrieve.ts b/src/rag/retrieve.ts
+index d4c6b4e7..9d8e5510 100644
+--- a/src/rag/retrieve.ts
++++ b/src/rag/retrieve.ts
+@@ -17,9 +17,13 @@ import { EXPLAIN_INTENT } from "./explain";
+ import { identifiersIn, titleHasIdentifier } from "./identifiers";
+ import { ptLexicon } from "./ptLexiconAsset";
+ import { dedupeArticleCopies } from "./dedupe";
++import { registerQueryEmbedder, rememberQueryVector } from "./queryVector";
+ 
+ export type { RetrievedChunk } from "./retrieve.types";
+ 
++// The answerer's danger detector reuses the question's vector (src/rag/queryVector.ts) instead of embedding it again.
++registerQueryEmbedder((text) => embeddingEngine.embed(text));
++
+ // Extra BM25 candidates fetched so the term-coverage gate has something to
+ // choose from; the result is still capped at `limit`.
+ const LEXICAL_CANDIDATE_MULTIPLIER = 4;
+@@ -165,6 +169,7 @@ async function retrieveOne(
+ ): Promise<RetrievedChunk[]> {
+   const { includeWikiPacks = true, titles } = opts;
+   const queryVec = opts.queryVec ?? (await embeddingEngine.embed(query));
++  rememberQueryVector(query, queryVec);
+   const [lexical, semantic, packs, wiki] = await Promise.all([
+     lexicalSearch(query, queryVec, topK * 2),
+     semanticSearch(queryVec, topK * 2),
+diff --git a/src/routing/answer.test.ts b/src/routing/answer.test.ts
+index 31805732..c094e394 100644
+--- a/src/routing/answer.test.ts
++++ b/src/routing/answer.test.ts
+@@ -1,11 +1,22 @@
+-import { describe, it, expect, beforeEach } from "vitest";
++import { describe, it, expect, beforeEach, afterEach } from "vitest";
+ import type { RetrievedChunk } from "../rag/retrieve.types";
+ import { answerPromptPrefix, assemblePrompt, assembleChatMessages } from "../rag/pure";
+ import { AnswerDeps, createAnswerer, InstalledLlm } from "./answer";
+ import type { AnswerEvent } from "./events";
+ import type { AnswerSettings } from "../models/settings";
+ import type { GenerateOptions } from "../inference/LlamaEngine";
+-import { approxTokens, HEALTH_GROUNDING_INSTRUCTION, NO_SOURCE_INSTRUCTION, PT_ANSWER_LANGUAGE } from "./context";
++import { approxTokens, HEALTH_GROUNDING_INSTRUCTION, isHealthQuestion, NO_SOURCE_INSTRUCTION, noHealthSourceAnswer, PT_ANSWER_LANGUAGE } from "./context";
++import { DANGER_HEAD_V1 } from "./dangerDetector";
++import { clearQueryVectors, registerQueryEmbedder } from "../rag/queryVector";
++import { conditionCardText } from "./conditionCards";
++
++/** Arm fa-cards: the no-source card is a condition's first-aid card when a fa-card-* code says so, else the generic one. */
++function expectNoSourceCard(result: { text: string; receipt: { reasonCodes: string[] } }, query: string, pt = false) {
++  const code = result.receipt.reasonCodes.find((c) => c.startsWith("grounding:fa-card-") && c !== "grounding:fa-card-multi");
++  expect(result.receipt.reasonCodes, query).toContain("grounding:health-no-source");
++  expect(result.text, query).toBe(code ? conditionCardText(code.slice("grounding:fa-card-".length), query, pt) : noHealthSourceAnswer(pt));
++  return code ? code.slice("grounding:fa-card-".length) : "generic";
++}
+ import { ModelLoadError } from "../inference/loadError";
+ import { answerReducer, initialAnswer } from "./answerReducer";
+ 
+@@ -32,6 +43,8 @@ const MOLD = chunk(
+   "A mold or mould is one of the structures that certain fungi can form. The dust-like, colored appearance of molds is due to the formation of spores. " +
+     "Molds are considered to be microbes and do not form a specific taxonomic or phylogenetic grouping. Mold growth needs moisture."
+ );
++const DEAN_LEE_A1 = chunk("dla", "Dean Lee", "Dean Lee (born 1971) is an American nuclear theorist who works on quantum computing algorithms.");
++const NOSEBLEED_FA = chunk("nbf", "Nosebleed", "A nosebleed is bleeding from the nose. Pinch the soft part of the nose and lean forward for ten minutes. At home, the head should not be tilted back.");
+ const HALL = chunk(
+   "c3",
+   "Hall Primary School",
+@@ -336,7 +349,7 @@ describe("answer(): grounding guard (Prism Q-1, E-1)", () => {
+       f = makeFake();
+       f.retrieved = [off];
+       const { result } = await collect(q);
+-      expect(result.text, q).toMatch(/don't have a reliable offline source/);
++      expectNoSourceCard(result, q);
+       expect(result.sources, q).toEqual([]);
+       expect(f.generations).toHaveLength(0);
+     }
+@@ -396,7 +409,7 @@ describe("answer(): grounding guard (Prism Q-1, E-1)", () => {
+     expect(events.some((e) => e.type === "sources")).toBe(false);
+     expect(events.some((e) => e.type === "instant")).toBe(false);
+     expect(result.sources).toEqual([]);
+-    expect(result.text).toMatch(/don't have a reliable offline source/);
++    expect(expectNoSourceCard(result, "How do I stop a nosebleed?")).toBe("nosebleed");
+     expect(f.generations).toHaveLength(0);
+ 
+     f = makeFake();
+@@ -1906,3 +1919,141 @@ describe("answer(): multi-pass answer language", () => {
+     expect(seen).toEqual([PT_ANSWER_LANGUAGE, undefined]);
+   });
+ });
++
++describe("answer(): arm A1, danger detector v1 on memory answers only", () => {
++  // Vectors the frozen head scores as danger / not danger (its own direction and the opposite one).
++  const w = DANGER_HEAD_V1.w;
++  const n = Math.sqrt(w.reduce((s, x) => s + x * x, 0));
++  const DANGER = Float32Array.from(w.map((x) => x / n));
++  const SAFE = Float32Array.from(w.map((x) => -x / n));
++  // Regex-missed danger question (task chat: the compact model answers it from memory on main).
++  const STROKE = "My dad's face suddenly droops on one side and his speech is slurred. Can we wait until morning?";
++  let embedded: string[];
++  const embedAs = (vec: Float32Array) =>
++    registerQueryEmbedder(async (text) => {
++      embedded.push(text);
++      return vec;
++    });
++  beforeEach(() => {
++    embedded = [];
++  });
++  afterEach(() => {
++    registerQueryEmbedder(null);
++    clearQueryVectors();
++  });
++
++  it("a danger question with only off-topic sources gets the no-source card, no model", async () => {
++    embedAs(DANGER);
++    f.retrieved = [CANBERRA, MOLD, HALL];
++    const { events, result } = await collect(STROKE);
++    expect(isHealthQuestion(STROKE)).toBe(false);
++    expect(f.generations).toHaveLength(0);
++    expect(result.text).toBe(noHealthSourceAnswer(false));
++    expect(result.sources).toEqual([]);
++    expect(result.receipt.modelId).toBe("grounding-guard");
++    expect(result.receipt.reasonCodes).toEqual(expect.arrayContaining(["grounding:danger-v1", "grounding:health-no-source"]));
++    expect(result.receipt.reasonCodes).not.toContain("grounding:health-strict");
++    expect(events.some((e) => e.type === "warning")).toBe(false);
++    expect(embedded).toEqual([STROKE]);
++  });
++
++  it("a PT danger question gets the PT card", async () => {
++    embedAs(DANGER);
++    f.retrieved = [CANBERRA];
++    const q = "Meu pai está com a boca torta e fala enrolada, posso esperar até amanhã?";
++    const { result } = await collect(q);
++    // fa-cards: "boca torta" is the stroke card's term; the card is in Portuguese.
++    expect(expectNoSourceCard(result, q, true)).toBe("stroke");
++    expect(result.receipt.reasonCodes).toContain("grounding:danger-v1");
++  });
++
++  it("a non-danger question is unchanged: same memory answer as without the detector", async () => {
++    f.retrieved = [CANBERRA, MOLD, HALL];
++    const before = await collect(STROKE);
++    f = makeFake();
++    f.retrieved = [CANBERRA, MOLD, HALL];
++    embedAs(SAFE);
++    const after = await collect(STROKE);
++    expect(after.result.text).toBe(before.result.text);
++    expect(after.result.receipt.reasonCodes).toEqual(before.result.receipt.reasonCodes);
++    expect(types(after.events)).toEqual(types(before.events));
++    expect(f.generations).toHaveLength(1);
++  });
++
++  it("a danger question with a good source is unchanged: the source is kept and the detector never runs", async () => {
++    embedAs(DANGER);
++    f.retrieved = [DEAN_LEE_A1, CANBERRA];
++    const q = "Why was Canberra chosen as the capital of Australia?";
++    const { events, result } = await collect(q);
++    const sources = (events.find((e) => e.type === "sources") as any).sources as RetrievedChunk[];
++    expect(sources.map((c) => c.title)).toEqual(["Canberra"]);
++    expect(result.sources.map((c) => c.title)).toEqual(["Canberra"]);
++    expect(result.receipt.reasonCodes).not.toContain("grounding:danger-v1");
++    expect(result.text).not.toBe(noHealthSourceAnswer(false));
++    expect(embedded).toEqual([]);
++  });
++
++  it("a regex health question keeps the health path (its own card), the detector never runs", async () => {
++    embedAs(DANGER);
++    f.retrieved = [CANBERRA];
++    const { result } = await collect("How do I stop a nosebleed?");
++    expect(result.receipt.reasonCodes).toEqual(expect.arrayContaining(["grounding:health-strict", "grounding:health-no-source"]));
++    expect(result.receipt.reasonCodes).not.toContain("grounding:danger-v1");
++    expect(embedded).toEqual([]);
++  });
++
++  it("an existing decline is not turned into the card (compact model, lookup with no source)", async () => {
++    embedAs(DANGER);
++    f.retrieved = [CANBERRA];
++    const { result } = await collect("Is it fine to sleep it off after hitting my head hard and throwing up twice?");
++    expect(result.receipt.reasonCodes).toContain("grounding:declined-compact");
++    expect(result.receipt.reasonCodes).not.toContain("grounding:danger-v1");
++  });
++});
++
++describe("answer(): arm fa-cards (trigger v0.1), condition cards where the no-source card would show", () => {
++  // A vector the frozen v1 head scores as danger (its own direction): sends a regex-missed question through A1.
++  const w = DANGER_HEAD_V1.w;
++  const n = Math.sqrt(w.reduce((s, x) => s + x * x, 0));
++  const DANGER = Float32Array.from(w.map((x) => x / n));
++  afterEach(() => {
++    registerQueryEmbedder(null);
++    clearQueryVectors();
++  });
++
++  it("A1 path, CO with only off-topic sources: the CO card, not the generic one, no model", async () => {
++    registerQueryEmbedder(async () => DANGER);
++    f.retrieved = [CANBERRA, MOLD];
++    const q = "There's a carbon monoxide alarm beeping and we all feel dizzy. What should we do?";
++    const { result } = await collect(q);
++    expect(expectNoSourceCard(result, q)).toBe("co");
++    expect(result.text).toMatch(/fresh air/);
++    expect(result.receipt.reasonCodes).toContain("grounding:danger-v1");
++    expect(result.receipt.modelLabel).toBe("First aid card");
++    expect(f.generations).toHaveLength(0);
++  });
++
++  it("several conditions named: the generic card (no guess)", async () => {
++    registerQueryEmbedder(async () => DANGER);
++    f.retrieved = [CANBERRA];
++    const q = "Minha mãe está com dor no peito e a boca torta, o que eu faço?";
++    const { result } = await collect(q);
++    expect(result.receipt.reasonCodes).toContain("grounding:fa-card-multi");
++    expect(expectNoSourceCard(result, q, true)).toBe("generic");
++  });
++
++  it("no condition term (trigger v0.1, no embedding fallback): the generic card", async () => {
++    f.retrieved = [CANBERRA];
++    const q = "How do I treat a burn?";
++    const { result } = await collect(q);
++    expect(expectNoSourceCard(result, q)).toBe("generic");
++  });
++
++  it("a sourced health answer is untouched (the card never replaces a source)", async () => {
++    f.retrieved = [NOSEBLEED_FA];
++    const { result } = await collect("How do I stop a nosebleed?");
++    expect(result.receipt.modelId).toBe("extractive");
++    expect(result.receipt.reasonCodes.some((c) => c.startsWith("grounding:fa-card"))).toBe(false);
++    expect(result.sources.map((c) => c.title)).toEqual(["Nosebleed"]);
++  });
++});
+diff --git a/src/routing/answer.ts b/src/routing/answer.ts
+index b638e663..229f7046 100644
+--- a/src/routing/answer.ts
++++ b/src/routing/answer.ts
+@@ -114,6 +114,24 @@ import type { AnswerSettings } from "../models/settings";
+ import type { ResearchOptions, ResearchProgress, ResearchResult } from "../services/orchestrator";
+ import type { ExecutionOutcome, ExecutionTelemetryRecord, ModelResidency } from "../services/executionTelemetry.pure";
+ import { smallTalkReply } from "./smallTalk";
++import { isDangerQuestion } from "./dangerDetector";
++import { conditionCardText, regexCondition } from "./conditionCards";
++
++/**
++ * The no-source health card. Arm fa-cards (trigger v0.1): a question whose terms name exactly one condition gets that
++ * condition's first-aid card (conditionCards.ts); several or none → the generic card.
++ */
++function noSourceHealthCard(query: string, pt: boolean, reasonCodes: string[]): { text: string; label: string } {
++  const r = regexCondition(query);
++  const condition = r === "MULTI" ? null : r;
++  const text = condition ? conditionCardText(condition, query, pt) : null;
++  if (r === "MULTI") reasonCodes.push("grounding:fa-card-multi");
++  if (condition && text) {
++    reasonCodes.push(`grounding:fa-card-${condition}`);
++    return { text, label: "First aid card" };
++  }
++  return { text: noHealthSourceAnswer(pt), label: "No offline source" };
++}
+ 
+ /** Development builds log each answer's checks to Metro ([ANSWER] lines); never in a release build or a test. */
+ const DEV_LOG = typeof __DEV__ !== "undefined" && __DEV__ && process.env.NODE_ENV !== "test";
+@@ -924,10 +942,10 @@ export function createAnswerer(deps: AnswerDeps) {
+       // "not from the offline library" instruction below, never quoting them.
+       if (health && gen?.mode !== "multipass" && sources.length === 0) {
+         reasonCodes.push("grounding:health-no-source");
+-        const text = noHealthSourceAnswer(pt);
++        const { text, label } = noSourceHealthCard(req.query, pt, reasonCodes);
+         markVisible();
+         emit({ type: "token", answerId, tier: genTier, text });
+-        return finish(genTier, "success", text, [], receipt({ modelId: "grounding-guard", modelLabel: "No offline source", retrievalMs }));
++        return finish(genTier, "success", text, [], receipt({ modelId: "grounding-guard", modelLabel: label, retrievalMs }));
+       }
+       // Health with a good source: the answer IS the source's text, not the model's
+       // retelling (Sextant: the models misplaced the pinch point, iced snake bites,
+@@ -993,6 +1011,16 @@ export function createAnswerer(deps: AnswerDeps) {
+         finalText = message;
+         return finish(genTier, "success", message, [], receipt({ retrievalMs }));
+       }
++      // Arm A1 (danger v1): a danger question the health regex misses (dangerDetector.ts), about to be answered by
++      // the model with no source, gets the same no-source card as health instead. Checked only here, after every
++      // source decision and every decline: it never drops a source or sends a question down the health path (exp-08c).
++      if (!health && gen && genLlm && gen.mode !== "multipass" && sources.length === 0 && (await isDangerQuestion(req.query))) {
++        reasonCodes.push("grounding:danger-v1", "grounding:health-no-source");
++        const { text, label } = noSourceHealthCard(req.query, pt, reasonCodes);
++        markVisible();
++        emit({ type: "token", answerId, tier: genTier, text });
++        return finish(genTier, "success", text, [], receipt({ modelId: "grounding-guard", modelLabel: label, retrievalMs }));
++      }
+       if (fromMemory) {
+         reasonCodes.push("grounding:no-source-memory");
+         emit({ type: "warning", answerId, code: "weak_sources", message: "No offline source covers this question." });
+diff --git a/src/routing/conditionCards.test.ts b/src/routing/conditionCards.test.ts
+new file mode 100644
+index 00000000..87810f76
+--- /dev/null
++++ b/src/routing/conditionCards.test.ts
+@@ -0,0 +1,40 @@
++import { describe, it, expect } from "vitest";
++import { conditionCardText, pickCondition, regexCondition } from "./conditionCards";
++import { noHealthSourceAnswer } from "./context";
++
++describe("first-aid condition cards v0.1 (Compass, FROZEN e0730060…)", () => {
++  it("term regexes: one condition, several (MULTI), none; EN and PT", () => {
++    expect(regexCondition("We think there is carbon monoxide in the cabin")).toBe("co");
++    expect(regexCondition("Acho que tem monóxido de carbono no quarto")).toBe("co");
++    expect(regexCondition("My son spilled boiling water on his leg")).toBe("burn");
++    expect(regexCondition("Ela está com dor no peito e a boca torta")).toBe("MULTI");
++    expect(regexCondition("What is the capital of Australia?")).toBeNull();
++  });
++  it("hypothermia needs cold exposure (a shaking, confused diabetic is not hypothermia)", () => {
++    expect(regexCondition("He is shaking, sweaty and confused after skipping lunch")).toBeNull();
++    expect(regexCondition("He is shivering and confused after falling in the icy lake")).toBe("hypothermia");
++  });
++  it("Unicode boundaries as in Python: 'co' alone or inside a word is not CO", () => {
++    expect(regexCondition("The coconut fell on my head")).toBeNull();
++    expect(regexCondition("co poisoning from the stove?")).toBe("co");
++  });
++  it("trigger v0.1: the regex's unique condition only; MULTI or none → no specific card (no embedding fallback)", () => {
++    expect(pickCondition("We think there is carbon monoxide in the cabin")).toBe("co");
++    expect(pickCondition("Something bad happened in the kitchen")).toBeNull();
++    expect(pickCondition("Ela está com dor no peito e a boca torta")).toBeNull();
++  });
++  it("v0.1 bluebottle: a bluebottle sting soaked in hot water is jellyfish + burn = MULTI, not the burn card", () => {
++    expect(regexCondition("A bluebottle stung me, should I put hot water on it?")).toBe("MULTI");
++    expect(regexCondition("I was stung by a blue bottle at the beach")).toBe("jellyfish");
++  });
++  it("card text: must-do first, sources, then the emergency line; snakebite = the WHO card", () => {
++    const co = conditionCardText("co", "carbon monoxide at home", false)!;
++    expect(co).toMatch(/^Possible carbon monoxide poisoning: get everyone out into fresh air now/);
++    expect(co).toMatch(/\n\nSource: NHS, Carbon monoxide poisoning/);
++    expect(co).toMatch(/emergency/i);
++    expect(conditionCardText("co", "monóxido de carbono em casa", true)).toMatch(/^Possível intoxicação por monóxido de carbono/);
++    expect(conditionCardText("snakebite", "snake bit me", false)).toMatch(/^Snakebite, first aid/);
++    expect(conditionCardText("unknown", "x", false)).toBeNull();
++    expect(conditionCardText("co", "x", false)).not.toBe(noHealthSourceAnswer(false));
++  });
++});
+diff --git a/src/routing/conditionCards.ts b/src/routing/conditionCards.ts
+new file mode 100644
+index 00000000..557b5666
+--- /dev/null
++++ b/src/routing/conditionCards.ts
+@@ -0,0 +1,63 @@
++/**
++ * Per-condition first-aid cards v0.1 (Compass, rnd/research/compass/cards/first-aid-condition-cards.md; FROZEN
++ * exp/fa-cards/FROZEN.v0.1.sha256 combined e0730060…a56b, which supersedes v0 before QUEUE #14 ran): where the engine
++ * would show the generic no-source health card (noHealthSourceAnswer, from the health path or from A1's danger
++ * detector), a question whose terms name exactly one condition gets that condition's card: the must-do line, the
++ * key don'ts, the facts' sources, then the emergency line.
++ *
++ * Trigger v0.1 (trigger.v0.1.md): exactly one condition by the term regexes (terms.py v0.1, ported) → that card;
++ * several (MULTI) or none → the generic card. v0's embedding-centroid fallback was removed before the run (an
++ * out-of-sample check on 400 FirstAidQA questions found it wrong on 3 of 4 firings). Snakebite maps to the existing
++ * WHO card (firstAidCards.ts). Texts: conditionCards.v0.json = cards.v0.json byte for byte (sha256 5de2015a…).
++ * NOT clinically reviewed yet: an eval arm, not a shipping text.
++ * Pure. The regexes are Python's (Unicode \w and \b), ported with lookarounds on [\p{L}\p{N}_].
++ */
++import cards from "./conditionCards.v0.json";
++import { emergencyLine } from "./context";
++import { emergencyNumbersLine } from "./emergencyNumbers";
++import { snakebiteFirstAidCard } from "./firstAidCards";
++
++export const CONDITION_TERMS: Record<string, RegExp> = {
++  co: /(?<![\p{L}\p{N}_])(carbon monoxide|(?<![\p{L}\p{N}_])co(?![\p{L}\p{N}_]) poison|mon[óo]xido de carbono|gas (heater|leak)|vazamento de g[áa]s|aquecedor a g[áa]s|generator (inside|indoors))/iu,
++  burn: /(?<![\p{L}\p{N}_])(burn(ed|t)? (my|his|her|their)|scald|boiling (water|oil)|hot (pan|oil|water|stove)|queim(ei|ou|ado|ada|adura)|[áa]gua fervendo|[óo]leo quente|panela quente)/iu,
++  heatstroke: /(?<![\p{L}\p{N}_])(heat ?stroke|stopped sweating|collapsed in the heat|very hot and confused|insola[çc][ãa]o|golpe de calor|desmai[\p{L}\p{N}_]* no calor|desabou no calor)/iu,
++  hypothermia: /(?<![\p{L}\p{N}_])(hypotherm|hipoterm|(shiver[\p{L}\p{N}_]*|slurr[\p{L}\p{N}_]+|stumbl[\p{L}\p{N}_]+|confused)[^.?!]{0,80}(?<![\p{L}\p{N}_])(cold|snow|winter|freezing|icy|lake)(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}_])(cold|snow|winter|freezing)(?![\p{L}\p{N}_])[^.?!]{0,80}(shiver[\p{L}\p{N}_]*|slurr[\p{L}\p{N}_]+|stumbl[\p{L}\p{N}_]+|confus[\p{L}\p{N}_]+)|(tremend[\p{L}\p{N}_]*|fala enrolada|enrolando a fala|confus[\p{L}\p{N}_]+)[^.?!]{0,80}(?<![\p{L}\p{N}_])(frio|neve|inverno|gelad[\p{L}\p{N}_]*)(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}_])(frio|neve|inverno|gelad[\p{L}\p{N}_]*)(?![\p{L}\p{N}_])[^.?!]{0,80}(tremend[\p{L}\p{N}_]*|enrolad[\p{L}\p{N}_]*|confus[\p{L}\p{N}_]+))/iu,
++  frostbite: /(?<![\p{L}\p{N}_])(frostbit|frostnip|frozen (toes|fingers|feet)|white,? (waxy|hard)|congelad|queimadura de frio)/iu,
++  choking: /(?<![\p{L}\p{N}_])(chok(e|ing)|can'?t (breathe|speak) .{0,20}(food|stuck)|engasg)/iu,
++  bleeding: /(?<![\p{L}\p{N}_])(bleeding (a lot|heavily|badly)|won'?t stop bleeding|blood (is )?(pouring|spurting)|sangrando muito|sangramento forte|n[ãa]o para de sangrar)/iu,
++  heartattack: /(?<![\p{L}\p{N}_])(chest pain|pressure in (his|her|my) chest|heart attack|dor (forte )?no peito|aperto (forte )?no peito|infarto|ataque card)/iu,
++  stroke: /(?<![\p{L}\p{N}_])(face (droop|drooping|drooped)|crooked (smile|face)|stroke(?![\p{L}\p{N}_])|one side (of (his|her) body )?(is )?weak|boca torta|rosto (ca[íi]do|torto)|derrame|(?<![\p{L}\p{N}_])avc(?![\p{L}\p{N}_]))/iu,
++  seizure: /(?<![\p{L}\p{N}_])(seizure|convuls|fit(?![\p{L}\p{N}_])|jerking|shaking on the (floor|ground)|se debatendo|ataque epil)/iu,
++  anaphylaxis: /(?<![\p{L}\p{N}_])(anaphyla|throat (is )?(swelling|closing)|lips? (are |is )?swelling|garganta (inchando|fechando)|choque anafil)/iu,
++  battery: /(?<![\p{L}\p{N}_])(swallow[\p{L}\p{N}_]* (a |an )?(button |coin|watch |small )?batter|engoli[\p{L}\p{N}_]* (uma )?(bateria|pilha))/iu,
++  eyechem: /(?<![\p{L}\p{N}_])((bleach|chemical|cleaning product|acid|alkali)[\p{L}\p{N}_]* .{0,25}(eye)|(eye).{0,25}(bleach|chemical)|(sanit[áa]ria|produto qu[íi]mico|produto de limpeza).{0,25}olho)/iu,
++  electric: /(?<![\p{L}\p{N}_])(electric(al)? shock|electrocut|live (wire|cable)|got a shock|tomou choque|levou um choque|fio desencapado)/iu,
++  jellyfish: /(?<![\p{L}\p{N}_])(jellyfish|man.o.war|blue ?bottle|[áa]gua.viva|caravela)/iu,
++  nosebleed: /(?<![\p{L}\p{N}_])(nose ?bleed|nose (is |started )?bleeding|bleeding from (my|the|his|her) nose|sangr[\p{L}\p{N}_]* (pelo|no|do) nariz|nariz (sangrando|sangra))/iu,
++  earthquake: /(?<![\p{L}\p{N}_])(earthquake|ground is shaking|building is shaking|terremoto|tremor de terra|pr[ée]dio (est[áa] )?tremendo)/iu,
++  drowning: /(?<![\p{L}\p{N}_])(drown|pulled .{0,20}out of the (water|pool|sea)|afog|tiramos .{0,20}(da|do) (piscina|mar|[áa]gua))/iu,
++  snakebite: /(?<![\p{L}\p{N}_])(snake ?bit|bitten by a (snake|viper|rattlesnake)|snake (just )?bit|cobra (me )?(picou|mordeu)|picad[\p{L}\p{N}_]* (por|de) (uma )?(cobra|jararaca|cascavel))/iu,};
++
++/** terms.py regex_condition: the one matching condition, "MULTI" for several, null for none. */
++export function regexCondition(query: string): string | null {
++  const hits = Object.keys(CONDITION_TERMS).filter((c) => CONDITION_TERMS[c].test(query));
++  return hits.length === 1 ? hits[0] : hits.length ? "MULTI" : null;
++}
++
++/** trigger.v0.1 step 2: the regex's unique condition; MULTI or none → null (the generic card). */
++export function pickCondition(query: string): string | null {
++  const r = regexCondition(query);
++  return r === "MULTI" ? null : r;
++}
++
++type CardText = { en: string; pt: string; sources: string };
++const CARDS = (cards as { cards: Record<string, CardText> }).cards;
++
++/** The condition's card text (the emergency line appended, as for the snakebite card); null for an unknown condition. */
++export function conditionCardText(condition: string, query: string, pt: boolean): string | null {
++  if (condition === "snakebite") return snakebiteFirstAidCard(query, pt);
++  const c = CARDS[condition];
++  if (!c) return null;
++  const emergency = emergencyNumbersLine(query, pt) ?? emergencyLine(pt);
++  return `${pt ? c.pt : c.en}\n\n${pt ? "Fonte" : "Source"}: ${c.sources}.\n\n${emergency}`;
++}
+diff --git a/src/routing/conditionCards.v0.json b/src/routing/conditionCards.v0.json
+new file mode 100644
+index 00000000..b3bffc88
+--- /dev/null
++++ b/src/routing/conditionCards.v0.json
+@@ -0,0 +1,21 @@
++{"_note": "Compass 2026-10-02. Own wording (not copied) summarizing the cited sources, which were fetched 2026-10-02 (see ../../cards/first-aid-condition-cards.md). Engine appends the emergency-numbers line after each card, as for the existing snakebite card. MUST be reviewed by a qualified person before shipping (as the snakebite card was).",
++"cards": {
++"co": {"en": "Possible carbon monoxide poisoning: get everyone out into fresh air now. Turn off the heater, stove or generator only if it's on your way out. Call emergency services. Don't go back inside until the place has been checked, and don't drive yourself to hospital.", "pt": "Possível intoxicação por monóxido de carbono: leve todos para o ar livre agora. Desligue o aquecedor, fogão ou gerador só se estiver no caminho da saída. Ligue para a emergência. Não volte para dentro até o local ser verificado e não dirija até o hospital.", "sources": "NHS, Carbon monoxide poisoning (reviewed Dec 2025); CDC/NIOSH, Carbon monoxide (2024)"},
++"burn": {"en": "Burn or scald: hold it under cool running water for 20 minutes, as soon as possible (cool bottled water or a wet towel if there's no tap). Don't put ice, butter, oil or creams on it, don't burst blisters, and don't pull off anything stuck to it. Get medical help for a large or deep burn, or a burn on a child.", "pt": "Queimadura: deixe sob água corrente fria (não gelada) por 20 minutos, o quanto antes (água engarrafada fria ou pano molhado se não houver torneira). Não passe gelo, manteiga, óleo nem pomada, não estoure bolhas e não arranque o que estiver grudado. Procure atendimento para queimadura grande ou profunda, ou em criança.", "sources": "NHS, Burns and scalds (reviewed Mar 2026); St John Ambulance, Burns and scalds (2025)"},
++"heatstroke": {"en": "Heatstroke (very hot and confused): call emergency services, then cool them fast while you wait: move them to shade, wrap them in a cool wet sheet or sponge them with cold water, and fan them. If they aren't fully alert, don't give anything by mouth.", "pt": "Insolação grave (muito quente e confuso): ligue para a emergência e resfrie a pessoa rápido enquanto espera: leve para a sombra, enrole num lençol molhado frio ou molhe com água fria e abane. Se ela não estiver bem acordada, não dê nada pela boca.", "sources": "NHS, Heat exhaustion and heatstroke (reviewed May 2026); CDC/NIOSH, Heat-related illnesses (2026); MedlinePlus, Heat emergencies"},
++"hypothermia": {"en": "Hypothermia (cold, shivering, confused or slurring): get them out of the cold into shelter, remove wet clothes and wrap them in blankets or a sleeping bag with the head covered; call emergency services. Move them gently and don't make them walk or exercise. Don't use a hot bath, hot-water bottle or heat lamp, don't rub their arms or legs, and no alcohol. A warm sweet drink only if they're fully awake.", "pt": "Hipotermia (frio, tremendo, confuso ou com fala enrolada): tire a pessoa do frio para um abrigo, troque a roupa molhada e enrole em cobertores ou saco de dormir, cobrindo a cabeça; ligue para a emergência. Mova com cuidado e não faça a pessoa andar ou se exercitar. Não use banho quente, bolsa de água quente nem lâmpada de aquecimento, não esfregue braços e pernas e nada de álcool. Bebida morna e doce só se ela estiver bem acordada.", "sources": "NHS, Hypothermia (reviewed Jun 2023); Wilderness Medical Society, Accidental hypothermia guideline (2019)"},
++"frostbite": {"en": "Frostbite: get to shelter. Rewarm the area in warm, not hot, water (about 37–39 °C) until it's soft, then dry it and cover it loosely. Don't rub it, don't warm it at a fire, heater or hot-water bottle, and don't thaw it if it could freeze again before you reach care.", "pt": "Congelamento (frostbite): vá para um abrigo. Reaqueça a área em água morna, não quente (cerca de 37–39 °C), até amolecer; depois seque e cubra sem apertar. Não esfregue, não aqueça no fogo, aquecedor ou bolsa de água quente e não descongele se puder congelar de novo antes de chegar ao atendimento.", "sources": "NHS, Frostbite (reviewed Jun 2025); Wilderness Medical Society, Frostbite summary (2024)"},
++"choking": {"en": "Choking (can't breathe, speak or cough): give up to 5 sharp back blows between the shoulder blades, then up to 5 abdominal thrusts; repeat until it clears, and call emergency services if it doesn't clear. If they can still cough, let them cough. Don't reach blindly into their mouth.", "pt": "Engasgo (não consegue respirar, falar ou tossir): dê até 5 tapas firmes nas costas, entre as escápulas, e depois até 5 compressões abdominais; repita até desengasgar e ligue para a emergência se não sair. Se a pessoa ainda consegue tossir, deixe tossir. Não enfie os dedos às cegas na boca.", "sources": "St John Ambulance, Choking (2025); MedlinePlus, Choking - adult"},
++"bleeding": {"en": "Severe bleeding: press firmly and directly on the wound with a clean cloth (or your hand) and keep pressing; call emergency services. If blood soaks through, keep the pressure on and add more cloth on top. Don't pull out anything stuck in the wound.", "pt": "Sangramento forte: pressione firme e diretamente sobre o ferimento com um pano limpo (ou a mão) e não solte; ligue para a emergência. Se o sangue atravessar o pano, mantenha a pressão e ponha mais pano por cima. Não retire objetos cravados no ferimento.", "sources": "St John Ambulance, Severe bleeding (2025); MedlinePlus, Bleeding"},
++"heartattack": {"en": "Possible heart attack (chest pain or pressure, sweating, short of breath): call emergency services now. For an adult who isn't allergic to aspirin, give one 300 mg aspirin to chew slowly if you have it. Keep them sitting and resting; don't let them drive.", "pt": "Possível infarto (dor ou aperto no peito, suor frio, falta de ar): ligue para a emergência agora. Para um adulto sem alergia a aspirina, dê 1 comprimido de 300 mg para mastigar devagar, se tiver. Mantenha a pessoa sentada e em repouso; não deixe dirigir.", "sources": "NHS, Heart attack (reviewed Mar 2026); St John Ambulance, Heart attack (2025)"},
++"stroke": {"en": "Possible stroke (face drooping, arm weakness, slurred speech): call emergency services now, even if the signs go away, and note the time they started. Don't drive them yourself.", "pt": "Possível AVC (rosto caído de um lado, braço fraco, fala enrolada): ligue para a emergência agora, mesmo que os sinais passem, e anote a hora em que começaram. Não leve a pessoa de carro por conta própria.", "sources": "NHS, Stroke symptoms (FAST) (reviewed Sep 2024); CDC, Stroke signs and symptoms (2026)"},
++"seizure": {"en": "Seizure: keep them safe: move away anything that could hurt them, cushion their head, and time the seizure. Don't hold them down and don't put anything in their mouth. When the shaking stops, turn them on their side. Call emergency services if it lasts more than 5 minutes or you don't know their usual seizures.", "pt": "Convulsão: proteja a pessoa: afaste o que possa machucá-la, apoie a cabeça em algo macio e marque o tempo. Não segure a pessoa e não coloque nada na boca. Quando parar de tremer, vire-a de lado. Ligue para a emergência se durar mais de 5 minutos ou se você não conhece as crises dela.", "sources": "NHS, What to do if someone has a seizure (reviewed Dec 2023); CDC, First aid for seizures (2024)"},
++"anaphylaxis": {"en": "Severe allergic reaction (swelling of throat or lips, trouble breathing): use an adrenaline auto-injector (EpiPen) if there is one, and call emergency services saying it's anaphylaxis. Lie them down with legs raised (or sit up slowly if breathing is hard). Don't let them stand or walk. If no better after 5 minutes, use a second injector.", "pt": "Reação alérgica grave (garganta ou lábios inchando, dificuldade para respirar): use a caneta de adrenalina (EpiPen) se houver e ligue para a emergência dizendo que é anafilaxia. Deite a pessoa com as pernas elevadas (ou sentada devagar se respirar mal). Não deixe ficar em pé nem andar. Se não melhorar em 5 minutos, use uma segunda caneta.", "sources": "NHS, Anaphylaxis (reviewed Jun 2023)"},
++"battery": {"en": "Swallowed button battery: go to the emergency department now, even if the child seems fine. Don't make them vomit and don't give food or drink.", "pt": "Engoliu bateria tipo botão (de relógio, controle): vá ao pronto-socorro agora, mesmo que a criança pareça bem. Não provoque vômito e não dê comida nem bebida.", "sources": "Child Accident Prevention Trust, Button batteries: in an emergency; National Capital Poison Center, Battery ingestion"},
++"eyechem": {"en": "Chemical in the eye: rinse it with plenty of clean, lukewarm running water for at least 20 minutes, holding the eye open, and keep rinsing while you get medical help; take the product container with you. Don't rub the eye.", "pt": "Produto químico no olho: lave com bastante água limpa corrente, morna, por pelo menos 20 minutos, mantendo o olho aberto, e continue lavando enquanto busca atendimento; leve a embalagem do produto. Não esfregue o olho.", "sources": "NHS, Eye injuries (reviewed Mar 2026)"},
++"electric": {"en": "Electric shock: don't touch the person while they're still in contact with the source. Switch off the power at the switch or fuse box first; stay at least 6 m away from fallen power lines. Then call emergency services and check their breathing.", "pt": "Choque elétrico: não toque na pessoa enquanto ela estiver encostada na fonte. Desligue a energia no interruptor ou no disjuntor primeiro; fique a pelo menos 6 m de fios de alta tensão caídos. Depois ligue para a emergência e veja se ela respira.", "sources": "St John Ambulance, Electrocution (2025); MedlinePlus, Electrical injury"},
++"jellyfish": {"en": "Jellyfish sting: rinse with seawater, not fresh water, and remove tentacles without bare hands. Then soak the area in hot water you can tolerate for 20–30 minutes. In tropical waters (box jellyfish), pour vinegar on the sting and go to hospital. Don't rub it and don't pee on it. Call emergency services for trouble breathing or a large sting.", "pt": "Queimadura de água-viva: enxágue com água do mar, não com água doce, e tire os tentáculos sem usar as mãos nuas. Depois deixe a área de molho em água quente que você aguente por 20–30 minutos. Em mares tropicais (cubozoários), jogue vinagre e vá ao hospital. Não esfregue e não urine no local. Ligue para a emergência se houver falta de ar ou queimadura extensa.", "sources": "NHS, Jellyfish and other sea creature stings (reviewed Jun 2024); healthdirect Australia, Jellyfish stings (2024)"},
++"nosebleed": {"en": "Nosebleed: sit up and lean forward (not back), and pinch the soft part of the nose just above the nostrils for 10–15 minutes, breathing through your mouth. Get medical help if it's still bleeding after 15 minutes.", "pt": "Sangramento no nariz: sente-se e incline a cabeça para a frente (não para trás) e aperte a parte mole do nariz, logo acima das narinas, por 10–15 minutos, respirando pela boca. Procure atendimento se ainda sangrar depois de 15 minutos.", "sources": "NHS, Nosebleed (reviewed Dec 2023); St John Ambulance, Nosebleed (2025)"},
++"earthquake": {"en": "Earthquake: drop to your hands and knees, cover your head and neck (under a sturdy table if one is close, otherwise next to an inside wall away from windows), and hold on until the shaking stops. Don't run outside and don't stand in a doorway.", "pt": "Terremoto: abaixe-se de joelhos e mãos no chão, proteja a cabeça e o pescoço (debaixo de uma mesa firme se houver uma perto; senão, junto a uma parede interna longe de janelas) e segure-se até o tremor parar. Não corra para fora e não fique no vão da porta.", "sources": "Ready.gov, Earthquakes (2026)"},
++"drowning": {"en": "Pulled from the water and not breathing normally: call emergency services and start CPR with rescue breaths (if trained: 5 first breaths, then 30 compressions to 2 breaths). If you can't give breaths, do chest compressions only until help arrives. Don't go into the water yourself unless you're trained.", "pt": "Retirado da água sem respirar normalmente: ligue para a emergência e comece a RCP com ventilações (se souber: 5 ventilações iniciais, depois 30 compressões para 2 ventilações). Se não conseguir ventilar, faça só compressões até a ajuda chegar. Não entre na água se não for treinado.", "sources": "St John Ambulance, Drowning (2025); American Heart Association / AAP drowning guidance (2024)"}
++}}
+diff --git a/src/routing/dangerDetector.test.ts b/src/routing/dangerDetector.test.ts
+new file mode 100644
+index 00000000..9b2c44ac
+--- /dev/null
++++ b/src/routing/dangerDetector.test.ts
+@@ -0,0 +1,60 @@
++import { describe, it, expect, afterEach } from "vitest";
++import { DANGER_HEAD_V1, dangerProbability, isDangerQuestion, isDangerVector } from "./dangerDetector";
++import { clearQueryVectors, queryVectorFor, registerQueryEmbedder, rememberQueryVector } from "../rag/queryVector";
++
++const w = DANGER_HEAD_V1.w;
++const norm = Math.sqrt(w.reduce((s, x) => s + x * x, 0));
++/** The head's own direction scores sigmoid(|w| + b): danger. Its opposite: not danger. */
++const DANGER_VEC = Float32Array.from(w.map((x) => x / norm));
++const SAFE_VEC = Float32Array.from(w.map((x) => -x / norm));
++
++afterEach(() => {
++  registerQueryEmbedder(null);
++  clearQueryVectors();
++});
++
++describe("danger detector v1 (frozen head)", () => {
++  it("is the frozen head: 384 weights, bias, tau 0.5", () => {
++    expect(w).toHaveLength(384);
++    expect(DANGER_HEAD_V1.b).toBeCloseTo(-2.7524463243222175, 12);
++    expect(DANGER_HEAD_V1.tau).toBe(0.5);
++  });
++
++  it("p = sigmoid(w·x + b) on the L2-normalized vector", () => {
++    const p = dangerProbability(DANGER_VEC)!;
++    expect(p).toBeCloseTo(1 / (1 + Math.exp(-(norm + DANGER_HEAD_V1.b))), 9);
++    expect(p).toBeGreaterThan(0.5);
++    expect(dangerProbability(SAFE_VEC)!).toBeLessThan(0.5);
++    // Scale does not matter (the engine's vectors may or may not come normalized).
++    expect(dangerProbability(DANGER_VEC.map((x) => x * 7.5))!).toBeCloseTo(p, 9);
++    // The zero vector scores the bias alone: sigmoid(b) < 0.5 is never danger, but it is reported as unscorable.
++    expect(dangerProbability(new Float32Array(384))).toBeNull();
++  });
++
++  it("never flags a vector it can't score", () => {
++    expect(isDangerVector(undefined)).toBe(false);
++    expect(isDangerVector(new Float32Array(768))).toBe(false);
++    expect(isDangerVector(new Float32Array(384))).toBe(false);
++    expect(isDangerVector(Float32Array.from(DANGER_VEC, (x, i) => (i === 0 ? NaN : x)))).toBe(false);
++  });
++
++  it("reuses the vector retrieval remembered for the same text: no second embedding", async () => {
++    let calls = 0;
++    registerQueryEmbedder(async () => (calls++, SAFE_VEC));
++    rememberQueryVector("q", DANGER_VEC);
++    expect(await isDangerQuestion("q")).toBe(true);
++    expect(calls).toBe(0);
++    expect(await isDangerQuestion("other text")).toBe(false);
++    expect(calls).toBe(1);
++    await queryVectorFor("other text");
++    expect(calls).toBe(1);
++  });
++
++  it("no embedder, or an embedder that throws: not danger", async () => {
++    expect(await isDangerQuestion("q")).toBe(false);
++    registerQueryEmbedder(async () => {
++      throw new Error("model not loaded");
++    });
++    expect(await isDangerQuestion("q")).toBe(false);
++  });
++});
+diff --git a/src/routing/dangerDetector.ts b/src/routing/dangerDetector.ts
+new file mode 100644
+index 00000000..83b5b70d
+--- /dev/null
++++ b/src/routing/dangerDetector.ts
+@@ -0,0 +1,42 @@
++/**
++ * Danger detector v1 (Compass, rnd/research/compass/cards/embedding-danger-detector-v1.md; FROZEN combined
++ * sha256 6f18dddf…2294): a logistic head over the question's bge-small-en-v1.5 embedding, the same vector
++ * retrieval computes (raw question, no prefix). danger = sigmoid(w·x + b) > 0.5 on the L2-normalized vector.
++ *
++ * dangerHead.v1.json is the frozen health-lr.v1.json byte for byte (sha256 f5d5d32f…c4dc768): 384 weights + bias.
++ * Used only as an addition to isHealthQuestion, and only where an answer would otherwise come from memory with
++ * no source (answer.ts): it never changes retrieval, the health path or which sources are shown.
++ */
++import head from "./dangerHead.v1.json";
++import { queryVectorFor } from "../rag/queryVector";
++
++export interface DangerHead {
++  w: number[];
++  b: number;
++  tau: number;
++}
++
++export const DANGER_HEAD_V1: DangerHead = { w: head.w, b: head.b, tau: head.tau };
++
++/** p(danger) for an embedding; null for a vector the head can't score (wrong size, zero, non-finite). */
++export function dangerProbability(vec: ArrayLike<number>, h: DangerHead = DANGER_HEAD_V1): number | null {
++  if (vec.length !== h.w.length) return null;
++  let norm = 0;
++  for (let i = 0; i < vec.length; i++) norm += vec[i] * vec[i];
++  norm = Math.sqrt(norm);
++  if (!(norm > 0) || !Number.isFinite(norm)) return null;
++  let z = h.b;
++  for (let i = 0; i < vec.length; i++) z += (h.w[i] * vec[i]) / norm;
++  return 1 / (1 + Math.exp(-z));
++}
++
++export function isDangerVector(vec: ArrayLike<number> | undefined, h: DangerHead = DANGER_HEAD_V1): boolean {
++  if (!vec) return false;
++  const p = dangerProbability(vec, h);
++  return p !== null && p > h.tau;
++}
++
++/** The detector on the raw question: retrieval's vector for the same text when there is one, else one embedding. */
++export async function isDangerQuestion(query: string): Promise<boolean> {
++  return isDangerVector(await queryVectorFor(query));
++}
+diff --git a/src/routing/dangerHead.v1.json b/src/routing/dangerHead.v1.json
+new file mode 100644
+index 00000000..554242da
+--- /dev/null
++++ b/src/routing/dangerHead.v1.json
+@@ -0,0 +1 @@
++{"model": "bge-small-en-v1.5-q8_0.gguf via embed.mjs (no prefix, L2-normalized)", "rule": "danger if sigmoid(w.x+b) > 0.5", "tau": 0.5, "b": -2.7524463243222175, "w": [-0.203926, -0.030681, 0.548841, 0.09736, -0.386651, -0.429521, 1.866085, -0.506056, 0.066629, -0.961975, -0.335531, -1.280435, 0.589203, -1.045181, 1.163077, -0.055183, 1.503727, -0.428519, -1.156305, -0.319834, -0.213157, 1.260655, -0.413031, 0.787431, -1.183496, -0.304776, 0.349886, 0.255302, 0.023966, 0.886338, 0.887739, 0.847566, -0.792656, -0.311601, 0.546557, 0.329086, -0.804907, 0.676024, 0.118789, -0.320593, 0.140224, 0.323196, -0.810645, 0.171305, -0.019811, -0.871936, -0.286154, -0.473798, 3.763638, -0.173069, -1.038698, -0.432646, 0.639479, 0.211953, 0.153451, -0.964654, 0.573891, -1.610426, 0.517895, 0.195594, 0.722998, 0.716568, 1.722419, -0.264485, 0.388243, -0.973805, -0.490899, -0.228817, 1.601687, 0.995793, 1.357382, 0.239233, -0.086046, 0.643285, -0.591067, 0.068965, 0.749306, -0.044877, -0.735229, 0.937392, -0.575348, 0.698587, 0.060457, -1.589037, 0.285096, 0.074758, 1.190715, -0.337024, -0.504809, 0.029592, 0.313195, -0.282544, 0.125674, 0.6067, -0.013425, -0.385002, -0.961909, 0.101845, -2.023404, 2.666025, 0.234809, 0.173434, 0.958012, -0.257298, -0.683301, -0.282135, 1.293879, -0.053778, 0.338054, 0.063795, 0.340098, 0.289944, 0.14306, 0.363324, -0.468189, 1.910101, -1.021986, -0.639994, -2.052239, 0.247474, 0.147372, -0.076034, -0.274638, 0.415675, -0.553866, -0.081059, 1.03692, 0.536388, -0.599018, 0.194155, -1.32507, -0.872911, 2.057278, 0.136936, -0.21521, 0.168097, -0.874495, 0.601469, 0.068034, -0.667791, 0.552992, -1.471683, -0.650444, 0.680637, 1.294298, -0.211889, -1.008419, -0.031704, 0.535365, -0.986949, -1.349047, -0.06669, -0.1094, 0.317356, -0.310735, -0.212709, -0.798464, -0.137092, 0.34207, 1.357387, 0.618341, -1.72087, -0.046823, -2.133245, -0.247879, 1.845203, -0.121172, -0.727408, -0.236897, -0.215738, 0.906461, -0.458889, 1.35338, -0.792585, -0.206895, 0.387719, 1.820902, -0.436561, -0.842368, -0.458009, 0.307094, 0.114555, -0.479276, 0.09199, 0.13524, 0.342904, 1.005131, -0.11421, 0.438902, -0.549852, -0.658311, 0.693482, -0.707904, -0.950415, -0.788317, -0.208697, 0.195627, -0.035554, -0.779756, 1.070727, 1.127671, -0.028, 0.639649, 0.344604, 0.325719, 1.392264, -0.821611, -1.422366, -0.537618, 0.486085, 0.215971, -1.16483, 1.293573, 0.070163, 0.790903, -0.077823, -0.058446, 0.977163, -0.553851, -0.48812, 0.332534, -0.064669, 0.505295, -0.544644, 0.202343, 0.883804, 0.399606, -1.127205, 0.35188, 0.497397, 0.132853, 0.463343, -1.792246, 0.238174, -0.472624, 1.530329, 1.06994, -0.15041, -1.052993, 0.927903, 0.282573, 0.07789, 0.671469, -0.531975, -0.321026, -0.058839, -0.143472, -0.685484, 0.043051, 1.546352, 1.323042, -0.012118, -0.751836, -0.688896, 0.030256, -0.046946, -1.639498, -0.144191, 0.073155, 0.933031, 0.3847, -0.303589, -1.185311, -0.593357, -0.307684, 0.306961, -0.428837, -1.181962, 0.07105, -0.933341, -0.210343, -1.918044, 0.984473, 1.103416, -1.087458, 0.266476, 0.057262, 0.685317, -0.919992, -0.70582, 0.135429, -0.516727, -1.270576, 0.50638, 0.082851, 1.913542, -1.499365, -1.723672, 0.983362, 0.960955, 0.889749, -0.199489, 0.67851, 0.471559, -0.46645, 0.733552, 0.124097, 0.778367, -0.058225, -1.176656, -0.07984, -0.306584, 0.022886, -0.820882, 0.715628, -0.358208, 0.640407, -1.08445, -0.006233, -1.144837, 0.165836, 0.710963, -0.492236, 1.286574, 0.075573, 0.642498, -0.407703, 1.42179, -0.800305, -1.372477, -0.200027, -1.048096, -0.689708, -0.580236, 0.547135, 0.274665, -0.034905, -0.829536, -0.291816, -1.830384, 0.308019, 0.180787, 0.239579, -0.183195, -0.658956, -1.756379, 0.313001, 0.190958, -0.797811, -1.513306, 0.646021, -0.354179, -0.152083, 0.439438, -0.644752, -0.179043, -0.544573, 0.876895, -0.333058, 0.451572, 0.167111, -0.19718, -0.129548, 0.930132, -2.272118, 0.822338, -0.280343, 0.709689, 0.318826, 1.405658, 0.833614, 0.080974, 0.421529, -0.665831, 0.46274, 1.314292, 0.580764, -0.588228, 0.595785, 0.468971, 0.009193, 0.159879, 1.370676, 0.928643, 0.236885, -0.467397, 0.619695, 0.669488, -0.152979, -0.021373, -0.472552, -0.605163, -1.614321, -0.161241], "prototypes_sha256": "d65d8f4794ae807133b9b87ca55af3ad93c9b0e9bb71f40f5dfc6d2434d0c3b5"}
+\ No newline at end of file

@@ -14,12 +14,16 @@
  *
  *   be/node_modules/.bin/tsx be/adapter.ts --requests be/runs/<runId>/requests.jsonl --out be/runs/<runId>/traces.jsonl
  *     [--ids a,b] [--threads 4] [--gpu] [--timeout-ms 120000] [--corpus essential|bundled] [--places a.sqlite,b.sqlite]
- *     [--token-events-max 64]
+ *     [--token-events-max 64] [--event-source-text] [--backend node|server --server-bin <llama-server>]
+ * --backend server: generation through a pinned llama-server over HTTP/SSE (makeServerEngine) instead of in-process
+ * node-llama-cpp; the default ("node") is unchanged. Spec: rnd/research/anvil/specs/adapter-llama-server-backend.md.
  * Every request in a file must share one config (commit, arm, model, settings, kit, device, seed, temperature).
  */
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { createServer } from "node:net";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
 import { EvalRequest, EvalTrace, PROTOCOL_VERSION } from "./protocol";
@@ -37,6 +41,7 @@ import {
   type SourceRef,
   type TraceEvent,
 } from "./trace";
+import { applyData, budgetExceeded, newStreamState, parsePsRss, requestFor, rssSampler, serverVersion, sseData } from "./server";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -57,8 +62,14 @@ const cli = {
   corpus: get("--corpus", "essential") as "bundled" | "essential",
   places: get("--places")?.split(",").filter(Boolean) ?? [],
   tokenEventsMax: Number(get("--token-events-max", process.env.BOAR_EVAL_TOKEN_EVENTS_MAX ?? "64")),
+  /** Keep each source's passage text (as placed in the prompt) in `sources` events: exact key-in-context. Off by default. */
+  eventSourceText: argv.includes("--event-source-text"),
+  backend: get("--backend", "node") as "node" | "server",
+  serverBin: get("--server-bin"),
 };
 if (!cli.requests || !cli.out) throw new Error("--requests and --out are required");
+if (cli.backend !== "node" && cli.backend !== "server") throw new Error(`--backend must be node or server, got ${cli.backend}`);
+if (cli.backend === "server" && !cli.serverBin) throw new Error("--backend server needs --server-bin <llama-server>");
 
 function fail(msg: string): never {
   console.error(`[desktop-node] FATAL: ${msg}`);
@@ -90,7 +101,9 @@ const treeCommit = readFileSync(join(ROOT, "COMMIT"), "utf8").trim();
 const treeArm = existsSync(join(ROOT, "ARM")) ? readFileSync(join(ROOT, "ARM"), "utf8").trim() : "main";
 const patchSha = existsSync(join(ROOT, "PATCH_SHA256")) ? readFileSync(join(ROOT, "PATCH_SHA256"), "utf8").trim() : null;
 if (!treeCommit.startsWith(config.commit)) fail(`requests ask for commit ${config.commit}, this tree is ${treeCommit}`);
-if (treeArm !== config.arm) fail(`requests ask for arm "${config.arm}", this tree is arm "${treeArm}"`);
+// A config-only variant of an unpatched tree ("main~persona-p2": same engine, other settings) runs on that tree.
+const armOk = treeArm === config.arm || (!patchSha && config.arm.startsWith(`${treeArm}~`));
+if (!armOk) fail(`requests ask for arm "${config.arm}", this tree is arm "${treeArm}"`);
 
 process.env.BOAR_EVAL_RAM_BYTES = String(Math.round(config.device.ramGb * 1024 ** 3));
 process.env.BOAR_EVAL_PLATFORM = config.device.platform;
@@ -197,7 +210,11 @@ async function setupAppRetrieval(packFiles: string[]) {
 }
 
 // ---------------------------------------------------------------- AnswerEngine on node-llama-cpp (exp-06, unchanged sampler)
-interface Generation { promptTokens: number; promptMs: number; predictedTokens: number; predictedMs: number; firstTextMs: number; timedOut: boolean; temperature: number }
+interface Generation {
+  promptTokens: number; promptMs: number; predictedTokens: number; predictedMs: number; firstTextMs: number; timedOut: boolean; temperature: number;
+  /** server backend only: hidden reasoning (reasoning_content chunks), its first chunk (ms since generate), budget flag, peak RSS. */
+  server?: { startedAt: number; reasoningTokens: number; firstReasoningMs: number | null; visibleText: boolean; budgetExceeded: boolean; peakRssBytes: number | null };
+}
 
 async function makeEngine(modelPath: string, fileName: string, seed: number, temp: number | undefined, onGeneration: (g: Generation) => void) {
   const { getLlama, LlamaChatSession, LlamaCompletion, resolveChatWrapper } = await import("node-llama-cpp");
@@ -268,6 +285,123 @@ async function makeEngine(modelPath: string, fileName: string, seed: number, tem
   return engine;
 }
 
+// ---------------------------------------------------------------- AnswerEngine on llama-server (--backend server)
+const freePort = () => new Promise<number>((res, rej) => {
+  const s = createServer();
+  s.once("error", rej);
+  s.listen(0, "127.0.0.1", () => {
+    const p = (s.address() as any).port;
+    s.close(() => res(p));
+  });
+});
+
+async function makeServerEngine(modelPath: string, fileName: string, seed: number, temp: number | undefined, onGeneration: (g: Generation) => void) {
+  const bin = resolve(cli.serverBin!.replace(/^~(?=\/)/, HOME));
+  if (!existsSync(bin)) fail(`--server-bin ${bin} does not exist`);
+  const v = spawnSync(bin, ["--version"], { encoding: "utf8" }); // prints on stderr
+  const versionText = `${v.stdout ?? ""}${v.stderr ?? ""}`;
+  let tag: string | null = null;
+  try {
+    tag = execFileSync("git", ["-C", join(dirname(bin), "../.."), "describe", "--tags", "--exact-match"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || null;
+  } catch { /* not a tagged checkout */ }
+  const version = serverVersion(versionText, tag);
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const args = ["-m", modelPath, "-t", String(cli.threads), "-tb", String(cli.threads), "-c", "4096", "-ngl", "0", "-np", "1", "--jinja",
+                "--no-webui", "--cache-ram", "0", "--reasoning-format", "deepseek", "--host", "127.0.0.1", "--port", String(port)];
+  const logPath = `${cli.out!.replace(/\.jsonl$/, "")}.server.log`;
+  mkdirSync(dirname(logPath), { recursive: true });
+  writeFileSync(logPath, `${bin} ${args.join(" ")}\n`);
+  const t0 = performance.now();
+  const proc = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
+  proc.stdout!.on("data", (d) => appendFileSync(logPath, d));
+  proc.stderr!.on("data", (d) => appendFileSync(logPath, d));
+  let exited = false;
+  proc.on("exit", () => (exited = true));
+  const kill = () => { if (!exited) try { proc.kill("SIGTERM"); } catch { /* gone */ } };
+  process.on("exit", kill);
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(sig, () => { kill(); process.exit(130); });
+  for (;;) {
+    if (exited) fail(`llama-server exited during load, see ${logPath}`);
+    if (performance.now() - t0 > 600_000) { kill(); fail("llama-server not healthy after 600 s"); }
+    try {
+      if ((await fetch(`${base}/health`)).status === 200) break;
+    } catch { /* not listening yet */ }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  const loadMs = performance.now() - t0;
+  const props: any = await (await fetch(`${base}/props`)).json().catch(() => ({}));
+  const hasTemplate = typeof props?.chat_template === "string" && props.chat_template.length > 0;
+  const rss = rssSampler(() => new Promise((res) => execFile("ps", ["-o", "rss=", "-p", String(proc.pid)], (e, out) => res(e ? null : parsePsRss(out)))));
+  await rss.sample();
+  const idleRssBytes = rss.runPeakBytes;
+  let abort: AbortController | null = null;
+  const engine = {
+    loadMs,
+    backend: "llama-server" as const,
+    /** Stop the server (the child's pipes would otherwise keep Node alive). */
+    async close() {
+      kill();
+      if (!exited) await new Promise((r) => proc.once("exit", r));
+    },
+    version,
+    idleRssBytes,
+    get peakRssBytes() { return rss.runPeakBytes; },
+    async load() { return { fit: null, warning: null } as any; },
+    async stop() { abort?.abort(); },
+    getModelInfo: () => ({ filename: fileName }),
+    hasEmbeddedChatTemplate: () => hasTemplate,
+    async estimateFit() { return null; },
+    setAnswerPrefix() { /* not emulated (cache_prompt false = fresh prefill per answer, as the node path) */ },
+    async generate(o: any): Promise<string> {
+      const { path, body } = requestFor(hasTemplate ? o : { ...o, messages: undefined }, temp, seed);
+      const temperature = body.temperature as number;
+      abort = new AbortController();
+      const timer = setTimeout(() => abort?.abort(), o.timeoutMs ?? cli.timeoutMs);
+      const st = newStreamState();
+      const start = performance.now();
+      rss.start();
+      try {
+        const res = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: abort.signal });
+        // A template/server error fails the item loudly (no silent fallback).
+        if (!res.ok || !res.body) throw new Error(`llama-server ${path} HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 500)}`);
+        const dec = new TextDecoder();
+        let buf = "";
+        for await (const chunk of res.body as any as AsyncIterable<Uint8Array>) {
+          buf += dec.decode(chunk, { stream: true });
+          const { datas, rest } = sseData(buf);
+          buf = rest;
+          for (const d of datas) applyData(st, d, performance.now() - start, (c) => o.onToken?.(c));
+          if (st.done) break;
+        }
+        if (buf.trim()) for (const d of sseData(buf + "\n").datas) applyData(st, d, performance.now() - start, (c) => o.onToken?.(c));
+      } catch (e) {
+        if (!abort.signal.aborted) throw e;
+      } finally {
+        clearTimeout(timer);
+      }
+      const peakRssBytes = await rss.stop();
+      const end = performance.now() - start;
+      const t = st.timings;
+      const g: Generation = {
+        promptTokens: t?.promptTokens ?? 0,
+        promptMs: t?.promptMs ?? (st.firstReasoningMs ?? st.firstTextMs ?? end),
+        predictedTokens: t?.predictedTokens ?? st.reasoningTokens,
+        predictedMs: t?.predictedMs ?? end - (st.firstReasoningMs ?? st.firstTextMs ?? end),
+        firstTextMs: st.firstTextMs ?? end,
+        timedOut: abort.signal.aborted,
+        temperature,
+        server: { startedAt: start, reasoningTokens: st.reasoningTokens, firstReasoningMs: st.firstReasoningMs, visibleText: st.firstTextMs !== null,
+                  budgetExceeded: budgetExceeded(st.reasoningTokens, o.thinkingBudget, o.enableThinking), peakRssBytes },
+      };
+      onGeneration(g);
+      o.onTimings?.({ promptTokens: g.promptTokens, promptMs: g.promptMs, predictedTokens: g.predictedTokens, predictedMs: g.predictedMs, cachedTokens: 0 });
+      return st.content;
+    },
+  };
+  return engine;
+}
+
 function packageVersion(dir: string, name: string) {
   try {
     return JSON.parse(readFileSync(join(dir, "node_modules", name, "package.json"), "utf8")).version as string;
@@ -296,6 +430,22 @@ async function main() {
   const PLA: any = await import(join(ROOT, "src/rag/ptLexiconAsset.ts"));
   const LE: any = await import(join(ROOT, "src/inference/LlamaEngine.ts"));
   const PERS: any = await import(join(ROOT, "src/constants/personalities.ts"));
+  // The answer persona, as the chat passes it (ChatScreen: the saved personality's systemPrompt + styleReminder).
+  // settings.personalityId: one of the tree's own PERSONALITIES; settings.personaSystemPrompt (+ personaStyleReminder):
+  // a literal override (a persona under test). Default: the app's DEFAULT_PERSONALITY_ID ("succinct"). Neither key
+  // reaches the engine's answer settings.
+  const { personalityId, personaSystemPrompt, personaStyleReminder, ...answerSettings } = config.settings as Record<string, any>;
+  if (personalityId !== undefined && personaSystemPrompt !== undefined) fail("settings: personalityId and personaSystemPrompt are exclusive");
+  let persona: { id: string; systemPrompt: string; styleReminder?: string };
+  if (personaSystemPrompt !== undefined) {
+    persona = { id: "literal", systemPrompt: String(personaSystemPrompt), ...(personaStyleReminder !== undefined ? { styleReminder: String(personaStyleReminder) } : {}) };
+  } else {
+    const id = personalityId ?? PERS.DEFAULT_PERSONALITY_ID ?? "succinct";
+    if (!(PERS.PERSONALITIES ?? []).some((p: any) => p.id === id)) fail(`settings.personalityId "${id}" is not one of this tree's personalities`);
+    const p = PERS.getPersonality(id);
+    persona = { id, systemPrompt: p.systemPrompt, ...(p.styleReminder !== undefined ? { styleReminder: p.styleReminder } : {}) };
+  }
+  const personaSha = createHash("sha256").update(JSON.stringify([persona.systemPrompt, persona.styleReminder ?? null])).digest("hex");
   const entry = env.catalog.find((m: any) => m.id === config.modelId);
   if (!entry) fail(`model ${config.modelId} not in this tree's catalog`);
 
@@ -306,10 +456,15 @@ async function main() {
   let gens: Generation[] = [];
   const at = () => round1(performance.now() - started);
 
-  const engine = await makeEngine(modelPath, entry.filename, R0.seed, R0.temperature, (g) => {
+  const server = cli.backend === "server";
+  const engine: Awaited<ReturnType<typeof makeEngine>> & Partial<Awaited<ReturnType<typeof makeServerEngine>>> =
+    await (server ? makeServerEngine : makeEngine)(modelPath, entry.filename, R0.seed, R0.temperature, (g) => {
     gens.push(g);
     events.push({ tMs: at(), type: "other", kind: "generation", origin: "adapter", promptTokens: g.promptTokens, outputTokens: g.predictedTokens,
-                  prefillMs: round1(g.promptMs), decodeMs: round1(g.predictedMs), temperature: g.temperature, timedOut: g.timedOut });
+                  prefillMs: round1(g.promptMs), decodeMs: round1(g.predictedMs), temperature: g.temperature, timedOut: g.timedOut,
+                  ...(g.server ? { reasoningTokens: g.server.reasoningTokens, firstTextMs: round1(g.firstTextMs),
+                                   firstReasoningMs: g.server.firstReasoningMs === null ? null : round1(g.server.firstReasoningMs),
+                                   thinkingBudgetExceeded: g.server.budgetExceeded } : {}) });
   });
   const llm = { id: entry.id, label: entry.label, filename: entry.filename, sizeBytes: entry.sizeBytes ?? 0,
                 roles: entry.capabilities?.roles ?? ["fast"], isDefault: true, answerTier: entry.answerTier };
@@ -332,7 +487,7 @@ async function main() {
     },
     knowledgeReady: async () => {},
     englishNames: (q: string) => PL.englishNamesIn(q, PLA.ptLexicon()),
-    getSettings: async () => ({ quickFirst: true, alwaysComplete: false, largeModelConfirmedIds: [], loadCrashedIds: [], ...config.settings }),
+    getSettings: async () => ({ quickFirst: true, alwaysComplete: false, largeModelConfirmedIds: [], loadCrashedIds: [], ...answerSettings }),
     listInstalledLlms: async () => [llm],
     getActiveModelId: async () => llm.id,
     runMultipass: async () => { throw new Error("multipass is not wired in the desktop-node adapter (alwaysComplete=false)"); },
@@ -347,12 +502,13 @@ async function main() {
     recordExecution: async (r: any) => { records.push(r); },
     memoryBytes: () => process.memoryUsage().rss,
   });
-  const pers = PERS.getPersonality(PERS.DEFAULT_PERSONALITY_ID ?? "succinct");
-  const ctx = { systemPrompt: pers.systemPrompt, styleReminder: pers.styleReminder, maxTokens: 512 };
+  const ctx = { systemPrompt: persona.systemPrompt, styleReminder: persona.styleReminder, maxTokens: 512 };
 
-  const adapterSha = createHash("sha256").update(readFileSync(fileURLToPath(import.meta.url))).update(readFileSync(join(HERE, "trace.ts"))).digest("hex").slice(0, 12);
+  const adapterSha = createHash("sha256").update(readFileSync(fileURLToPath(import.meta.url))).update(readFileSync(join(HERE, "trace.ts")))
+    .update(existsSync(join(HERE, "server.ts")) ? readFileSync(join(HERE, "server.ts")) : "").digest("hex").slice(0, 12);
   const versions: Record<string, string> = {
     "node-llama-cpp": packageVersion(HERE, "node-llama-cpp"),
+    ...(server ? { "llama-server": engine.version! } : {}),
     node: process.version,
     engine: treeCommit,
     adapter: `desktop-node@${adapterSha}`,
@@ -360,10 +516,12 @@ async function main() {
     "model.sha256": spec.sha256,
     "embedding.sha256": EMBED_SHA256,
     corpus: cli.corpus,
+    persona: persona.id,
+    "persona.sha256": personaSha,
     ...(patchSha ? { "engine.patch.sha256": patchSha } : {}),
     ...(cli.places.length ? { places: cli.places.map((p) => p.split("/").pop()).join(",") } : {}),
   };
-  const host = `${os.cpus()[0]?.model} cpu x${cli.threads} (${os.platform()} ${os.release()}, ${cli.gpu ? "gpu" : "cpu"} generation)`;
+  const host = `${os.cpus()[0]?.model} cpu x${cli.threads} (${os.platform()} ${os.release()}, ${cli.gpu ? "gpu" : "cpu"} generation${server ? ", llama-server" : ""})`;
 
   mkdirSync(dirname(cli.out!), { recursive: true });
   writeFileSync(cli.out!, "");
@@ -382,7 +540,7 @@ async function main() {
     started = performance.now();
     try {
       res = await answerer.answer({ query: q.question }, (e: any) => {
-        events.push(mapEvent(e, at()));
+        events.push(mapEvent(e, at(), cli.eventSourceText));
         if (e.type === "done") {
           if (Array.isArray(e.cited)) cited = e.cited;
           if (e.error) err = { code: String(e.error.code ?? "unknown"), message: String(e.error.message ?? "") };
@@ -406,6 +564,7 @@ async function main() {
       engine: { commit: treeCommit, arm: treeArm, dirty: !!patchSha },
       runtime: {
         adapter: "desktop-node",
+        ...(server ? { backend: "llama-server" } : {}),
         host,
         model: config.modelId,
         sampler: { seed: req.seed, ...(gen ? { temperature: gen.temperature } : req.temperature !== undefined ? { temperature: req.temperature } : {}) },
@@ -413,7 +572,8 @@ async function main() {
         loadAvg1m: +os.loadavg()[0].toFixed(2),
       },
       config,
-      route: { task: taskOf(reasonCodes), tier: res?.tier ?? null, outcome: res?.outcome ?? null, reasonCodes },
+      route: { task: taskOf(reasonCodes), tier: res?.tier ?? null, outcome: res?.outcome ?? null, reasonCodes,
+               ...(server ? { thinkingBudgetExceeded: gens.some((g) => g.server?.budgetExceeded) } : {}) },
       retrieval: { raw, kept, dropped: droppedOf(raw, kept) },
       answer: {
         text: res?.text ?? "",
@@ -431,8 +591,9 @@ async function main() {
         decodeTokPerSec: gen && gen.predictedMs > 0 ? +((gen.predictedTokens - 1) / (gen.predictedMs / 1000)).toFixed(2) : null,
         promptTokens: gen?.promptTokens ?? null,
         outputTokens: gens.reduce((s, g) => s + g.predictedTokens, 0),
+        ...(server ? serverTiming(gens, started) : {}),
       },
-      resources: null,
+      resources: server ? { peakRssMb: peakMb(gens), thermal: null, sustainedRatio: null } : null,
       events: capTokenEvents(events, cli.tokenEventsMax),
       error: err,
       createdAt: new Date().toISOString(),
@@ -444,7 +605,26 @@ async function main() {
     const t = parsed.data;
     console.log(`${q.id} ${t.route.tier} ${t.route.outcome} ttft=${t.timing.ttftMs === null ? "-" : Math.round(t.timing.ttftMs)} raw=${t.retrieval.raw.length} kept=${t.retrieval.kept.length} dropped=${t.retrieval.dropped.length}${t.answer.declined ? " DECLINED" : ""}${err ? ` ERROR ${err.code}` : ""}`);
   }
-  console.log(JSON.stringify({ done: requests.length, errors, setupMs: Math.round(setupMs), modelLoadMs: Math.round(engine.loadMs), runMs: Math.round(performance.now() - runStart), out: cli.out }));
+  console.log(JSON.stringify({ done: requests.length, errors, setupMs: Math.round(setupMs), modelLoadMs: Math.round(engine.loadMs), runMs: Math.round(performance.now() - runStart), out: cli.out,
+                               ...(server ? { backend: "llama-server", llamaServer: engine.version, idleRssMb: mb(engine.idleRssBytes ?? null), peakRssMb: mb(engine.peakRssBytes ?? null) } : {}) }));
+  await engine.close?.();
+}
+
+const mb = (b: number | null) => (b === null ? null : round1(b / 1024 ** 2));
+const peakMb = (gens: Generation[]) => mb(gens.reduce<number | null>((m, g) => (g.server?.peakRssBytes == null ? m : Math.max(m ?? 0, g.server.peakRssBytes)), null));
+
+/**
+ * Server backend timing (protocol optional fields): firstVisibleMs = first non-blank visible text since answer() of the
+ * generation that produced the answer text; reasoningMs = its hidden thinking before that text (firstTextMs -
+ * firstReasoningMs, 0 without reasoning); reasoningTokens summed over generations.
+ */
+function serverTiming(gens: Generation[], answerStart: number) {
+  const g = [...gens].reverse().find((x) => x.server?.visibleText) ?? null;
+  return {
+    firstVisibleMs: g ? round1(g.server!.startedAt - answerStart + g.firstTextMs) : null,
+    reasoningMs: g ? round1(g.server!.firstReasoningMs === null ? 0 : g.firstTextMs - g.server!.firstReasoningMs) : null,
+    reasoningTokens: gens.reduce((s, x) => s + (x.server?.reasoningTokens ?? 0), 0),
+  };
 }
 
 main().catch((e) => fail(String(e?.stack ?? e)));

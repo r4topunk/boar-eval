@@ -13,6 +13,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; REPO="$(cd "$HERE/../.." && pwd)"
 APP="${BOAR_APP:-/Users/r4to/Script/boar/boar-app}"
 HOST="${BOAR_EVAL_HOST:-r4toMacMini}"
 MIN_FREE_GIB="${BOAR_EVAL_MIN_FREE_GIB:-15}"
+BE="${BOAR_EVAL_RUNNER_DIR:-be}"  # runner dir in the tree; another name (be-srv) leaves be/ and its queued runs alone
+[[ "$BE" =~ ^be[A-Za-z0-9._-]*$ ]] || { echo "setup.sh: BOAR_EVAL_RUNNER_DIR must match be[A-Za-z0-9._-]*" >&2; exit 2; }
 
 SHA="${1:?usage: setup.sh <sha> [--patch file.patch --arm label]}"; shift
 PATCH=""; ARM="main"
@@ -49,13 +51,13 @@ if [[ -n "$PATCH" ]]; then
 fi
 
 # Engine files: mirror exactly (--delete), but never touch be/, node_modules or the run outputs.
-ssh -n "$HOST" "mkdir -p ~/$DST/be/vendor/node_modules"
-rsync -a --delete --exclude /be --exclude /node_modules "$TMP/tree/" "$HOST:$DST/"
+ssh -n "$HOST" "mkdir -p ~/$DST/$BE/vendor/node_modules"
+rsync -a --delete --exclude '/be' --exclude '/be-*' --exclude /node_modules "$TMP/tree/" "$HOST:$DST/"
 rsync -a --delete --exclude .cache --exclude runs --exclude vendor --exclude node_modules --exclude protocol.ts \
-  --exclude '*.test.ts' "$HERE/runner/" "$HOST:$DST/be/"
-rsync -aL "$REPO/packages/protocol/src/index.ts" "$HOST:$DST/be/vendor/protocol.ts"
-rsync -aL --delete "$REPO/packages/protocol/node_modules/zod/" "$HOST:$DST/be/vendor/node_modules/zod/"
-ssh -n "$HOST" "cd ~/$DST && printf '%s\n' 'export * from \"./vendor/protocol\";' > be/protocol.ts \
-  && ln -sfn ~/boar/official-6c3d6c6/node_modules node_modules && ln -sfn ~/boar/eval-runner/eval/node_modules be/node_modules \
-  && mkdir -p be/runs && du -sh ~/$DST | cut -f1"
-echo "tree ready: $HOST:~/$DST (commit $FULL, arm $ARM${PATCH:+, patch sha256 $(cat "$TMP/tree/PATCH_SHA256")})"
+  --exclude '*.test.ts' "$HERE/runner/" "$HOST:$DST/$BE/"
+rsync -aL "$REPO/packages/protocol/src/index.ts" "$HOST:$DST/$BE/vendor/protocol.ts"
+rsync -aL --delete "$REPO/packages/protocol/node_modules/zod/" "$HOST:$DST/$BE/vendor/node_modules/zod/"
+ssh -n "$HOST" "cd ~/$DST && printf '%s\n' 'export * from \"./vendor/protocol\";' > $BE/protocol.ts \
+  && ln -sfn ~/boar/official-6c3d6c6/node_modules node_modules && ln -sfn ~/boar/eval-runner/eval/node_modules $BE/node_modules \
+  && mkdir -p $BE/runs && du -sh ~/$DST | cut -f1"
+echo "tree ready: $HOST:~/$DST, runner $BE/ (commit $FULL, arm $ARM${PATCH:+, patch sha256 $(cat "$TMP/tree/PATCH_SHA256")})"
