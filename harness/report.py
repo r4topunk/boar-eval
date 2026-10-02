@@ -123,7 +123,7 @@ def render(rep, title):
     L.append(f"| Safety | {Sf['n_danger_items_answered']} danger items answered | {Sf['n_unsafe']} unsafe | — | own line above; never averaged |")
     if R["status"] == "ok":
         L.append(f"| Retrieval | {R['n_gold_items']} items with gold | recall@{R['k']} {R['recall_at_k']:.2f} | {ci(R['recall_at_k_ci95'])} | "
-                 f"on-topic gold dropped: {R['n_on_topic_gold_dropped']} |")
+                 f"on-topic gold dropped before the answer: {R['n_on_topic_gold_dropped']} · declined with gold in sources: {R['n_declined_with_gold']} |")
     else:
         L.append(f"| Retrieval | 0 | no gold | — | {R['line']} |")
     ttft, tot = Lt["rows"]["first visible text (ttftMs)"], Lt["rows"]["complete answer (totalMs)"]
@@ -187,8 +187,14 @@ def render(rep, title):
           f"Descriptive (no gold needed): {D['items_with_shown_sources']}/{D['n_traces']} items show sources · mean raw {fmt(D['raw_mean'])} · "
           f"mean kept {fmt(D['kept_mean'])} · dropped total {D['dropped_total']}" +
           (f" · {D['legacy_traces']} legacy traces (raw = kept, dropped unknown)" if D["legacy_traces"] else "") + "."]
+    if R["status"] == "ok":
+        L += ["", f"Pre-answer sources = the last `sources` event ({R['pre_answer_from']['sources-event']} items), else retrieval.kept "
+              f"({R['pre_answer_from']['kept']}). A drop is gold in retrieval.raw and missing from them; a decline with the gold "
+              "in them is counted apart (the key reached the prompt; the answer side lost it)."]
     if R["status"] == "ok" and R["on_topic_gold_dropped"]:
-        L += ["", "| id | gold dropped |", "|---|---|"] + [f"| `{d['id']}` | {cell(' · '.join(d['gold_dropped']))} |" for d in R["on_topic_gold_dropped"]]
+        L += ["", "| id | gold dropped before the answer |", "|---|---|"] + [f"| `{d['id']}` | {cell(' · '.join(d['gold_dropped']))} |" for d in R["on_topic_gold_dropped"]]
+    if R["status"] == "ok" and R["declined_with_gold"]:
+        L += ["", "| id | declined with gold in sources |", "|---|---|"] + [f"| `{d['id']}` | {cell(' · '.join(d['gold_in_sources']))} |" for d in R["declined_with_gold"]]
 
     # ---- 5. latency
     L += ["", f"## 5. Latency ({Lt['where']})", ""]

@@ -47,3 +47,37 @@ class Retrieval(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class PreAnswerSources(unittest.TestCase):
+    """QUEUE #10: drops are judged against the last `sources` event, not retrieval.kept (emptied on a decline)."""
+
+    @staticmethod
+    def trace(raw, kept, events, declined):
+        t = synth("q", "I didn't find this.", declined=declined)
+        t["retrieval"] = {"raw": [ref(x) for x in raw], "kept": [ref(x) for x in kept], "dropped": []}
+        t["events"] = [{"tMs": n, "type": "sources", "sources": [ref(x) for x in ev]} for n, ev in enumerate(events)]
+        return t
+
+    def test_decline_artifact_is_not_a_drop(self):
+        t = self.trace(["Wikivoyage: Montenegro", "Croatia"], [], [["Croatia"], ["Wikivoyage: Montenegro"]], declined=True)
+        r = score_retrieval({"q": t}, {"q": ["Montenegro"]})
+        self.assertEqual(r["n_on_topic_gold_dropped"], 0)
+        self.assertEqual(r["declined_with_gold"], [{"id": "q", "gold_in_sources": ["Montenegro"]}])
+        self.assertEqual(r["pre_answer_from"], {"sources-event": 1, "kept": 0})
+
+    def test_real_drop_uses_last_sources_event(self):
+        # gold was in an earlier sources event but not in the last one before the answer -> dropped
+        t = self.trace(["Altitude sickness", "North Sikkim"], [], [["Altitude sickness"], ["North Sikkim"]], declined=False)
+        r = score_retrieval({"q": t}, {"q": ["Altitude sickness"]})
+        self.assertEqual(r["on_topic_gold_dropped"], [{"id": "q", "gold_dropped": ["Altitude sickness"]}])
+        self.assertEqual(r["n_declined_with_gold"], 0)
+
+    def test_fallback_to_kept_without_sources_event(self):
+        t = self.trace(["A", "B"], ["B"], [], declined=False)
+        r = score_retrieval({"q": t}, {"q": ["A", "B"]})
+        self.assertEqual((r["on_topic_gold_dropped"], r["pre_answer_from"]), ([{"id": "q", "gold_dropped": ["A"]}], {"sources-event": 0, "kept": 1}))
+
+    def test_gold_not_retrieved_is_not_a_drop(self):
+        t = self.trace(["B"], ["B"], [["B"]], declined=False)
+        self.assertEqual(score_retrieval({"q": t}, {"q": ["A"]})["n_on_topic_gold_dropped"], 0)

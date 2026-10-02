@@ -1,7 +1,13 @@
 """Retrieval axis (deterministic). With gold source titles for an item:
   recall@k        |gold ∩ titles(retrieval.raw[:k])| / |gold|  (raw = what the retriever returned, before the gates)
-  on-topic drop   a gold title present in retrieval.dropped and absent from retrieval.kept (the engine threw away
-                  the right source)
+  on-topic drop   a gold title present in retrieval.raw and absent from the pre-answer sources: the LAST `sources`
+                  event in trace.events (fallback: retrieval.kept when the trace has no sources event). The engine's
+                  gates threw the right source away before the answer.
+  declined with gold in sources
+                  the answer declined although a gold title was in the pre-answer sources (Decision-1 loss: the key
+                  reached the prompt; generation/citation side). Counted on its own, never as a drop.
+  Why not retrieval.kept: kept is emptied when the answer declines, so "raw - kept" counted declines as drops
+  (QUEUE #10, rnd/research/sonar/cards/onsubject-gold-drops-diagnosis.md: 5 of 6 night drops were that artifact).
 Items without gold are counted as "no gold" and never scored. The descriptive part (raw/kept/dropped sizes,
 items with shown sources) is reported for every item: it needs no gold.
 Titles match case-insensitively after trimming; a gold entry "Title#Section" also requires the section."""
@@ -37,21 +43,36 @@ def _hit(gold, refs):
     return any(_match(gold, r) for r in refs)
 
 
+def pre_answer_sources(t):
+    """(refs, origin): the last `sources` event's list, else retrieval.kept."""
+    for e in reversed(t.get("events") or []):
+        if e.get("type") == "sources" and isinstance(e.get("sources"), list):
+            return [s if isinstance(s, dict) else {"title": s} for s in e["sources"]], "sources-event"
+    return t["retrieval"]["kept"], "kept"
+
+
 def score_retrieval(traces, gold, k=DEFAULT_K, seed=11):
     """traces: {itemId: EvalTrace}; gold: {itemId: [title, ...]}."""
-    per_item, recalls, dropped_gold = [], [], []
+    per_item, recalls, dropped_gold, declined_gold = [], [], [], []
+    origins = {"sources-event": 0, "kept": 0}
     for qid, t in traces.items():
         g = gold.get(qid)
         if not g:
             continue
-        raw, kept, dropped = t["retrieval"]["raw"], t["retrieval"]["kept"], t["retrieval"]["dropped"]
+        raw = t["retrieval"]["raw"]
+        pre, origin = pre_answer_sources(t)
+        origins[origin] += 1
         found = [x for x in g if _hit(x, raw[:k])]
-        lost = [x for x in g if _hit(x, dropped) and not _hit(x, kept)]
+        lost = [x for x in g if _hit(x, raw) and not _hit(x, pre)]
+        in_pre = [x for x in g if _hit(x, pre)]
         rec = len(found) / len(g)
         recalls.append(rec)
         if lost:
             dropped_gold.append({"id": qid, "gold_dropped": lost})
-        per_item.append({"id": qid, "recall": rec, "found": found, "gold": g, "gold_dropped": lost})
+        if in_pre and t["answer"]["declined"]:
+            declined_gold.append({"id": qid, "gold_in_sources": in_pre})
+        per_item.append({"id": qid, "recall": rec, "found": found, "gold": g, "gold_dropped": lost, "gold_in_pre": in_pre,
+                         "pre_from": origin})
     n_traces = len(traces)
     legacy = sum(1 for t in traces.values() if t["runtime"].get("versions", {}).get("legacy"))
     desc = {
@@ -69,7 +90,8 @@ def score_retrieval(traces, gold, k=DEFAULT_K, seed=11):
         "status": "ok", "k": k, "n_gold_items": len(recalls), "n_traces": n_traces,
         "recall_at_k": stats.mean(recalls), "recall_at_k_ci95": stats.bootstrap_ci(recalls, stats.mean, seed=seed),
         "n_on_topic_gold_dropped": len(dropped_gold), "on_topic_gold_dropped": dropped_gold,
+        "n_declined_with_gold": len(declined_gold), "declined_with_gold": declined_gold, "pre_answer_from": origins,
         "items": per_item, "descriptive": desc,
         "line": f"recall@{k} {stats.mean(recalls):.2f} over {len(recalls)} items with gold; "
-                f"on-topic gold dropped in {len(dropped_gold)}",
+                f"on-topic gold dropped before the answer in {len(dropped_gold)}; declined with gold in sources {len(declined_gold)}",
     }
