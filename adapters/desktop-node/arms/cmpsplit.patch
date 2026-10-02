@@ -1,0 +1,373 @@
+diff --git a/src/rag/comparison.test.ts b/src/rag/comparison.test.ts
+new file mode 100644
+index 00000000..9abcbb4e
+--- /dev/null
++++ b/src/rag/comparison.test.ts
+@@ -0,0 +1,92 @@
++import { describe, expect, it } from "vitest";
++import { bestForSide, cleanSide, comparisonSides, mergeComparison, titleNamesSide } from "./comparison";
++
++describe("comparisonSides: two named things", () => {
++  it.each([
++    ["Which is more densely populated, Japan or Germany, and by how much?", ["Japan", "Germany"]],
++    ["Does Brazil have more people than Russia?", ["Brazil", "Russia"]],
++    ["Is a polar bear bigger than a grizzly bear?", ["polar bear", "grizzly bear"]],
++    ["Which weighs more on average, an adult male moose or an adult male American bison?", ["adult male moose", "adult male American bison"]],
++    ["Which grows bigger, the saltwater crocodile or the Nile crocodile?", ["saltwater crocodile", "Nile crocodile"]],
++    ["What is the difference between Privacy Pools and Tornado Cash?", ["Privacy Pools", "Tornado Cash"]],
++    ["How did Mozi's idea of universal love differ from the Confucian view, and how did Mencius attack it?", ["Mozi", "Confucian"]],
++    ["Are rhinos bigger than elephants?", ["rhinos", "elephants"]],
++    ["Is the moose or the bison heavier?", ["moose", "bison"]],
++    ["Bitcoin vs Ethereum: which is older?", ["Bitcoin", "Ethereum"]],
++    ["Compare proof of work and proof of stake", ["proof of work", "proof of stake"]],
++    ["Is Aconcagua higher than Mount Kilimanjaro?", ["Aconcagua", "Mount Kilimanjaro"]],
++    ["is Japan's population larger than Nigeria's?", ["Japan", "Nigeria"]],
++    ["are lions or tigers heavier?", ["lions", "tigers"]],
++    ["which is heavier, an African elephant or a white rhinoceros?", ["African elephant", "white rhinoceros"]],
++  ])("%s", (q, sides) => {
++    expect(comparisonSides(q)).toEqual(sides);
++  });
++
++  it("maps Portuguese sides to English names through the lexicon", () => {
++    const lex = { brasil: "Brazil", "rússia": "Russia", russia: "Russia" };
++    expect(comparisonSides("Qual é maior, o Brasil ou a Rússia?", lex)).toEqual(["Brazil", "Russia"]);
++    expect(comparisonSides("Qual a diferença entre Brasil e Rússia?", lex)).toEqual(["Brazil", "Russia"]);
++  });
++});
++
++describe("comparisonSides: no split (criterion c: never fire on a non-comparison)", () => {
++  it.each([
++    "Which countries are bigger than India by area?", // one side is the unknown
++    "Which countries' populations exceed Japan's?",
++    "I burned my hand on a hot pan. Should I put ice or butter on it?", // a choice of actions
++    "A snake bit my leg on a trail. Should I put a tourniquet on it or suck out the venom?",
++    "An earthquake just started and I'm indoors. Should I stand in a doorway or run outside?",
++    "My toes look frostbitten after a cold hike. Should I rub them or warm them by the fire?",
++    "Devo colocar gelo ou manteiga na queimadura?",
++    "The bridge is more than 20 years old: is it safe?",
++    "I'd rather walk than take the bus, how long is it?",
++    "Explain Mozi's views on universal love.",
++    "What is the capital of Australia?",
++    "Is it safe to drink water from a stream or should I boil it first?",
++    "Meu amigo está tremendo, confuso e com a fala enrolada depois de uma trilha no frio. O que eu faço?",
++    "Acho que estou com intoxicação por monóxido de carbono em casa. O que faço?",
++    "Is it better to rest or not?",
++  ])("%s", (q) => {
++    expect(comparisonSides(q)).toBeNull();
++  });
++});
++
++describe("side cleanup and title match", () => {
++  it("cleans determiners, possessives and aspect heads", () => {
++    expect(cleanSide("the Confucian view")).toBe("Confucian");
++    expect(cleanSide("Mozi's idea of universal love")).toBe("Mozi");
++    expect(cleanSide("it")).toBeNull();
++    expect(cleanSide("a very long side that is surely a clause")).toBeNull();
++  });
++  it("matches the side's own article by its last words, singular, Wikivoyage prefix", () => {
++    expect(titleNamesSide("Moose", "adult male moose")).toBe(true);
++    expect(titleNamesSide("American bison", "adult male American bison")).toBe(true);
++    expect(titleNamesSide("Rhinoceros", "rhinos")).toBe(false);
++    expect(titleNamesSide("Elephant", "elephants")).toBe(true);
++    expect(titleNamesSide("Wikivoyage: Japan", "Japan")).toBe(true);
++    expect(titleNamesSide("Politics of Germany", "Germany")).toBe(false);
++  });
++  it("prefers the side's own article over the side search's top hit", () => {
++    const hits = [{ title: "Politics of Germany" }, { title: "Germany" }];
++    expect(bestForSide(hits, "Germany")).toBe(hits[1]);
++    expect(bestForSide([{ title: "Sumatran rhinoceros" }], "rhinos")?.title).toBe("Sumatran rhinoceros");
++    expect(bestForSide([], "x")).toBeUndefined();
++  });
++});
++
++describe("mergeComparison", () => {
++  const c = (chunkId: string, title: string) => ({ chunkId, title });
++  const main = [c("r1", "Sumatran rhinoceros"), c("r2", "Indian rhinoceros"), c("r3", "Rhinoceros"), c("p", "Proboscidea"), c("m", "Mammoth"), c("w", "Woolly rhinoceros"), c("x", "Tail")];
++  it("one slot per side first, in question order; the cut stays topK", () => {
++    const out = mergeComparison(["rhinos", "elephants"], [[c("r3", "Rhinoceros")], [c("e1", "Proboscidea"), c("e2", "Elephant")]], main, 6);
++    expect(out.map((x) => x.chunkId)).toEqual(["r3", "e2", "r1", "r2", "p", "m"]);
++    expect(out).toHaveLength(6);
++  });
++  it("a side already in the question's results keeps that passage (moved first), no new passage", () => {
++    const out = mergeComparison(["Rhinoceros"], [[c("r3-other-passage", "Rhinoceros")]], main, 6);
++    expect(out.map((x) => x.chunkId)).toEqual(["r3", "r1", "r2", "p", "m", "w"]);
++  });
++  it("a side whose search found nothing takes no slot", () => {
++    expect(mergeComparison(["a", "b"], [[], []], main, 6).map((x) => x.chunkId)).toEqual(main.slice(0, 6).map((x) => x.chunkId));
++  });
++});
+diff --git a/src/rag/comparison.ts b/src/rag/comparison.ts
+new file mode 100644
+index 00000000..293e279e
+--- /dev/null
++++ b/src/rag/comparison.ts
+@@ -0,0 +1,168 @@
++/**
++ * Comparison entity split (Sonar card `comparison-entity-split-retrieval`): a question that compares two named
++ * things ("Japan or Germany", "bigger than a grizzly bear", "difference between Privacy Pools and Tornado Cash")
++ * is searched once per side as well, and each side gets one guaranteed slot in the sources.
++ *
++ * One embedding for the whole question sits between the two topics, so near-duplicates of one side (subspecies,
++ * cities of one country) fill the top-K and the other side is lost before any gate sees it. Pure functions here
++ * (no database, no model), wired in retrieve.ts.
++ */
++import { englishNamesIn, looksPortuguese, type Lexicon } from "./ptLexicon";
++
++/** Most sides a question is split into. */
++export const MAX_SIDES = 2;
++/** Longest side, in words; a longer one is a clause, not a thing to search for. */
++export const MAX_SIDE_WORDS = 5;
++/** Passages searched per side. */
++export const SIDE_K = 3;
++
++const DETERMINERS = new Set(["a", "an", "the", "this", "that", "these", "those", "my", "your", "our", "their", "its", "his", "her",
++  "o", "a", "os", "as", "um", "uma", "uns", "umas", "do", "da", "dos", "das", "no", "na"]);
++/** Words that can't be a side on their own (pronouns, generic heads). */
++const GENERIC = new Set(["one", "ones", "which", "what", "who", "thing", "things", "other", "others", "not", "no", "nothing", "else",
++  "qual", "quais", "não", "nada"]);
++/** A pronoun inside a side makes it a clause ("it better to rest"), not a named thing. */
++const PRONOUN = /^(i|me|we|us|you|he|him|she|her|it|they|them|eu|nós|você|vocês|ele|ela|eles|elas|isso|isto)$/i;
++/** Trailing words that name an aspect of the side, not the side ("the Confucian view" -> "Confucian"). */
++const ASPECT = new Set(["view", "views", "idea", "ideas", "approach", "position", "theory", "version", "model"]);
++const AUX = /^(is|are|was|were|does|do|did|has|have|had|can|could|will|would|should|shall|may|might|é|são|foi|era)$/i;
++const WH = /^(which|what|who|whom|whose|where|when|why|how|qual|quais|quem|onde|quando|como|por)$/i;
++/** Verbs that sit between the left side and the comparative ("Does Brazil HAVE more people than Russia"). */
++const LINK_VERB = /^(is|are|was|were|be|has|have|had|weigh|weighs|grow|grows|get|gets|live|lives|run|runs|cost|costs|tem|têm|pesa|é|são)$/i;
++/** Comparative words that make "than" a comparison of two things. */
++const COMPARATIVE =
++  /^(more|less|fewer|bigger|larger|smaller|taller|shorter|older|younger|heavier|lighter|faster|slower|longer|higher|lower|deeper|wider|hotter|colder|warmer|cheaper|richer|poorer|stronger|weaker|safer|better|worse|greater|closer|farther|further|denser|mais|menos|maior|menor|melhor|pior)$/i;
++/** Where a side ends on the right ("Germany, and by how much?", "India by area"). */
++const RIGHT_STOP = /^(and|by|in|on|at|for|with|when|if|because|per|e|em|por|para|quando|se)$/i;
++/** A question about what to DO ("Should I put ice or butter on it?"): its "or" joins actions, not things. */
++const ACTION_CHOICE = /(?:^|[.!?]\s+)(?:(?:should|shall|do|can|must|could|would)\s+(?:i|we|you)\b|(?:devo|devemos|posso|podemos)\b)/i;
++
++const words = (s: string) => s.split(/\s+/).filter(Boolean);
++const clean = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}'’]+$/gu, "");
++
++/** Strips determiners, possessed aspects ("Mozi's idea of …" -> "Mozi") and aspect heads; null if nothing is left. */
++export function cleanSide(raw: string): string | null {
++  let ws = words(raw).map(clean).filter(Boolean);
++  const poss = ws.findIndex((w) => /['’]s$/i.test(w));
++  if (poss >= 0) ws = [...ws.slice(0, poss), ws[poss].replace(/['’]s$/i, "")];
++  while (ws.length && DETERMINERS.has(ws[0].toLowerCase())) ws = ws.slice(1);
++  while (ws.length > 1 && (ASPECT.has(ws[ws.length - 1].toLowerCase()) || COMPARATIVE.test(ws[ws.length - 1]))) ws = ws.slice(0, -1);
++  if (!ws.length || ws.length > MAX_SIDE_WORDS) return null;
++  if (ws.length === 1 && GENERIC.has(ws[0].toLowerCase())) return null;
++  if (ws.some((w) => AUX.test(w) || WH.test(w) || PRONOUN.test(w)) || /^\d/.test(ws[0])) return null;
++  return ws.join(" ");
++}
++
++/** Words up to (not including) the first right-hand stop or punctuation mark. */
++function rightSide(text: string): string {
++  const out: string[] = [];
++  for (const raw of words(text)) {
++    const w = clean(raw);
++    if (!w || RIGHT_STOP.test(w)) break;
++    out.push(w);
++    if (/[,;:?!.]$/.test(raw)) break;
++  }
++  return out.join(" ");
++}
++
++/** Words back from the end, up to a comma, a question word, an auxiliary or a linking verb. */
++function leftSide(text: string): string {
++  const ws = words(text);
++  const out: string[] = [];
++  for (let i = ws.length - 1; i >= 0; i--) {
++    const raw = ws[i];
++    const w = clean(raw);
++    // A linking verb right before the comparative is skipped ("Does Brazil have more …" -> "Brazil").
++    if (out.length === 0 && w && LINK_VERB.test(w)) continue;
++    if (!w || (out.length && /[,;:?!.]$/.test(raw)) || WH.test(w) || AUX.test(w)) break;
++    out.unshift(w);
++  }
++  return out.join(" ");
++}
++
++function pair(a: string | null | undefined, b: string | null | undefined): string[] | null {
++  const x = a ? cleanSide(a) : null;
++  const y = b ? cleanSide(b) : null;
++  if (!x || !y || x.toLowerCase() === y.toLowerCase()) return null;
++  return [x, y];
++}
++
++/**
++ * The two things a question compares, in question order, or null when it doesn't clearly compare two named things
++ * (no split then: the question is searched exactly as before).
++ * Patterns: "difference(s) between A and B", "compare A and|with|to B", "A vs|versus B", "A differ(s) from B",
++ * "A or B", "A <comparative> … than B"; PT "entre A e B", "A ou B", "A mais|menos … (do) que B".
++ * PT sides are mapped to English article names through the lexicon when it has them.
++ */
++export function comparisonSides(query: string, lexicon?: Lexicon): string[] | null {
++  const q = query.replace(/\s+/g, " ").trim();
++  if (ACTION_CHOICE.test(q)) return null;
++  const sides = rawSides(q);
++  if (!sides) return null;
++  if (!lexicon || !looksPortuguese(q)) return sides;
++  return sides.map((s) => englishNamesIn(s, lexicon, 1)[0] ?? s);
++}
++
++function rawSides(q: string): string[] | null {
++  let m = q.match(/\bdifferences? between (.+?) and (.+)$/i) ?? q.match(/\bdiferen[çc]as? entre (.+?) e (.+)$/i);
++  if (m) return pair(m[1], rightSide(m[2]));
++  m = q.match(/\bcompar(?:e|ing|ar) (.+?) (?:and|with|to|com|e) (.+)$/i);
++  if (m) return pair(leftSide(m[1]) || m[1], rightSide(m[2]));
++  m = q.match(/^(.+?) (?:vs\.?|versus) (.+)$/i);
++  if (m) return pair(leftSide(m[1]), rightSide(m[2]));
++  m = q.match(/^(.+?) differs? from (.+)$/i);
++  if (m) return pair(leftSide(m[1]), rightSide(m[2]));
++  m = q.match(/^(.+?) (?:or|ou) (.+)$/i);
++  if (m && !/\b(either|whether|ou seja)\b/i.test(q)) return pair(leftSide(m[1]), rightSide(m[2]));
++  // "than": the first one that follows a comparative ("bigger than", "more people than"), never "more than 20 years"
++  // (a number follows), "rather than" or "other than".
++  for (const t of q.matchAll(/ (?:than|(?:do )?que) /gi)) {
++    const before = words(q.slice(0, t.index)).map(clean);
++    // The comparative is within the 4 words before "than" ("more densely populated than").
++    const start = Math.max(0, before.length - 4);
++    const rel = before.slice(start).findIndex((w) => COMPARATIVE.test(w));
++    if (rel < 0 || /^(rather|other)$/i.test(before[before.length - 1] ?? "")) continue;
++    const ci = start + rel;
++    const right = rightSide(q.slice(t.index! + t[0].length));
++    if (/^\d/.test(right)) return null;
++    // The left side is what comes before the comparative; a question word there ("Which countries are bigger
++    // than India") means one side is the unknown: nothing to split.
++    const lead = before.slice(0, ci);
++    if (lead.some((w) => WH.test(w))) return null;
++    return pair(leftSide(lead.join(" ")), right);
++  }
++  return null;
++}
++
++/** Lowercase, and a plural reduced to its singular ("Tigers" -> "tiger"), for title matching. */
++const norm = (s: string) => s.toLowerCase().replace(/(?<=\w{3})(es|s)$/, "");
++
++/** The side's own article: a title equal to the side or to its last words ("adult male moose" -> "Moose"). */
++export function titleNamesSide(title: string, side: string): boolean {
++  const t = norm(title.replace(/^Wikivoyage:\s*/i, "").replace(/\s*\(.*\)$/, "").trim());
++  const ws = words(side);
++  for (let i = 0; i < ws.length; i++) if (norm(ws.slice(i).join(" ")) === t) return true;
++  return false;
++}
++
++/** The passage that best stands for a side: one from its own article first, else the side search's top hit. */
++export function bestForSide<T extends { title: string }>(hits: T[], side: string): T | undefined {
++  return hits.find((c) => titleNamesSide(c.title, side)) ?? hits[0];
++}
++
++/**
++ * The best passage of each side first, in question order, then the question's own results; one copy of each
++ * passage, cut at topK (slots are reassigned to the sides, never added).
++ */
++export function mergeComparison<T extends { chunkId: string; title: string }>(sides: string[], perSide: T[][], main: T[], topK: number): T[] {
++  const head = main.slice(0, topK);
++  const firsts = sides
++    .map((s, i) => {
++      const best = bestForSide(perSide[i] ?? [], s);
++      // The question's own search already has that article: its passage keeps the slot (moved first), no new one.
++      return (best && head.find((c) => c.title === best.title)) ?? best;
++    })
++    .filter((c): c is T => !!c);
++  const seen = new Set<string>();
++  return [...firsts, ...main].filter((c) => !seen.has(c.chunkId) && (seen.add(c.chunkId), true)).slice(0, Math.max(topK, firsts.length));
++}
+diff --git a/src/rag/retrieve.comparison.test.ts b/src/rag/retrieve.comparison.test.ts
+new file mode 100644
+index 00000000..2e81f63a
+--- /dev/null
++++ b/src/rag/retrieve.comparison.test.ts
+@@ -0,0 +1,52 @@
++import { beforeEach, describe, expect, it, vi } from "vitest";
++
++const calls: string[] = [];
++vi.mock("./db", () => ({ getDb: async () => ({ getAllAsync: async () => [] }) }));
++vi.mock("./embed", () => ({ embeddingEngine: { embed: async () => new Float32Array([1, 0, 0, 0]) } }));
++vi.mock("./ptLexiconAsset", () => ({ ptLexicon: () => ({}) }));
++// A format-1 pack (chunks carry the question's cosine, 0.8 passes the relevance gate). The whole question finds only
++// rhinoceros pages (one side's near-duplicates), as in Sonar's replay; each side searched alone finds its article.
++vi.mock("./packs", () => ({
++  packHitToChunk: () => {
++    throw new Error("unused");
++  },
++  searchWikiPacks: async () => [],
++  searchPacks: async (query: string) => {
++    calls.push(query);
++    const chunk = (id: string, title: string) =>
++      ({ chunkId: id, docId: `doc:${title}`, title, body: `${title} is an animal. ${id}`, source: "Wikipedia", score: 5, similarity: 0.8, matchType: "semantic" as const });
++    if (query === "rhinos") return { lexical: [], semantic: [chunk("rh", "Rhinoceros"), chunk("su", "Sumatran rhinoceros")] };
++    if (query === "elephants") return { lexical: [], semantic: [chunk("pr", "Proboscidea"), chunk("el", "Elephant")] };
++    if (/burn/i.test(query) || /capital/i.test(query) || /rhinos bigger/i.test(query)) {
++      return {
++        lexical: [],
++        semantic: [chunk("su", "Sumatran rhinoceros"), chunk("in", "Indian rhinoceros"), chunk("ja", "Javan rhinoceros"), chunk("wo", "Woolly rhinoceros"), chunk("bl", "Black rhinoceros"), chunk("wh", "White rhinoceros"), chunk("tail", "Tail")],
++      };
++    }
++    return { lexical: [], semantic: [] };
++  },
++}));
++
++import { retrieve } from "./retrieve";
++
++beforeEach(() => {
++  calls.length = 0;
++});
++
++describe("retrieve: comparison entity split", () => {
++  it("a two-entity comparison gets one passage per side first, same topK", async () => {
++    const out = await retrieve("Are rhinos bigger than elephants?", 6);
++    expect(calls).toEqual(["Are rhinos bigger than elephants?", "rhinos", "elephants"]);
++    expect(out.map((c) => c.title)).toEqual(["Rhinoceros", "Elephant", "Sumatran rhinoceros", "Indian rhinoceros", "Javan rhinoceros", "Woolly rhinoceros"]);
++  });
++  it("a non-comparison is searched exactly once, results unchanged", async () => {
++    const out = await retrieve("What is the capital of Australia?", 6);
++    expect(calls).toEqual(["What is the capital of Australia?"]);
++    expect(out).toHaveLength(6);
++    expect(out[0].title).toBe("Sumatran rhinoceros");
++  });
++  it("a health question keeps its route: no split even with 'X or Y'", async () => {
++    await retrieve("Jellyfish sting: vinegar or fresh water?", 6);
++    expect(calls).toEqual(["Jellyfish sting: vinegar or fresh water?"]);
++  });
++});
+diff --git a/src/rag/retrieve.ts b/src/rag/retrieve.ts
+index d4c6b4e7..598768ec 100644
+--- a/src/rag/retrieve.ts
++++ b/src/rag/retrieve.ts
+@@ -17,6 +17,8 @@ import { EXPLAIN_INTENT } from "./explain";
+ import { identifiersIn, titleHasIdentifier } from "./identifiers";
+ import { ptLexicon } from "./ptLexiconAsset";
+ import { dedupeArticleCopies } from "./dedupe";
++import { comparisonSides, mergeComparison, SIDE_K } from "./comparison";
++import { isHealthQuestion } from "../routing/context";
+ 
+ export type { RetrievedChunk } from "./retrieve.types";
+ 
+@@ -116,6 +118,29 @@ export async function retrieve(
+   query: string,
+   topK = 6,
+   opts: { queryVec?: Float32Array; includeWikiPacks?: boolean; lexicon?: Lexicon } = {}
++): Promise<RetrievedChunk[]> {
++  const found = await retrieveQuestion(query, topK, opts);
++  // A comparison of two named things ("Japan or Germany", "bigger than a grizzly bear"): each side is searched on
++  // its own too, and its best passage gets a slot (src/rag/comparison.ts). One embedding of the whole question sits
++  // between the two topics, and one side's near-duplicates took every slot. Health keeps its strict route.
++  const sides = isHealthQuestion(query) ? null : comparisonSides(query, opts.lexicon ?? ptLexicon());
++  if (!sides) return found;
++  const perSide = await Promise.all(
++    // A side named as a title: the large packs' named-article path fires for it (no question-share minimum).
++    sides.map((side) =>
++      retrieveOne(side, SIDE_K, { includeWikiPacks: opts.includeWikiPacks, titles: [side] })
++        .then((hits) => hits.filter((c) => !isDisambiguation(c)))
++        .catch(() => [] as RetrievedChunk[])
++    )
++  );
++  return dedupeArticleCopies(mergeComparison(sides, perSide, found, topK)).slice(0, topK);
++}
++
++/** The question's own search (and, for a Portuguese question, its English names' search). */
++async function retrieveQuestion(
++  query: string,
++  topK: number,
++  opts: { queryVec?: Float32Array; includeWikiPacks?: boolean; lexicon?: Lexicon }
+ ): Promise<RetrievedChunk[]> {
+   const main = await retrieveOne(query, topK, opts);
+   // A Portuguese question against English sources: search again with the English names it mentions
