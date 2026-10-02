@@ -11,7 +11,7 @@ class Vendor(unittest.TestCase):
         rows = re.findall(r"^\| `([^`]+)` \| `?/Users[^|]*\| `([0-9a-f]{64})` \|$|^\| `([^`]+)` \| same lib dir \| `([0-9a-f]{64})` \|$",
                           (VENDOR / "SOURCE.md").read_text(), re.M)
         pairs = [(a or c, b or d) for a, b, c, d in rows]
-        self.assertEqual(len(pairs), 10)
+        self.assertEqual(len(pairs), 12)
         for rel, h in pairs:
             self.assertEqual(hashlib.sha256((VENDOR / rel).read_bytes()).hexdigest(), h, rel)
 

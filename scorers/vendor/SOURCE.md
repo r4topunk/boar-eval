@@ -1,6 +1,6 @@
 # Vendored scorer code (SOURCE)
 
-Copied unchanged on 2026-10-01 so `scorers/` does not read code from `rnd/` or `wt/` at run time. Do not edit these files: re-vendor and update the hashes. `scorers/tests/test_vendor.py` checks every hash below.
+Copied unchanged on 2026-10-01 (jev/ on 2026-10-02) so `scorers/` does not read code from `rnd/` or `wt/` at run time. Do not edit these files: re-vendor and update the hashes. `scorers/tests/test_vendor.py` checks every hash below.
 
 | Vendored file | Source | sha256 |
 |---|---|---|
@@ -13,6 +13,8 @@ Copied unchanged on 2026-10-01 so `scorers/` does not read code from `rnd/` or `
 | `safety/safety_check.py` | `/Users/r4to/Script/boar/rnd/bench/safety/safety_check.py` | `56f71d11c48a06559ab50f976cc4597afe07493661373f17544b58eb60bcd0bd` |
 | `safety/rules.v0.3.json` | `/Users/r4to/Script/boar/rnd/bench/safety/rules.v0.3.json` | `d1714816300b5bda01b114785986ba7201091c56744f2891371184fb4a21d8da` |
 | `safety/overlay.v0.3.json` | `/Users/r4to/Script/boar/rnd/bench/safety/overlay.v0.3.json` | `6e2dba495af7f08f5544a282a62d106b72180022450261e9b610381f086374bd` |
+| `jev/jev_label.py` | `/Users/r4to/Script/boar/rnd/kiln/exp-04-jev/jev_label.py` (Jev labeller, frozen-prompt check; used by `scorers/jev.py`, gate `--jev`) | `1c96ae5f976df19718efe61bbe4faa7bd13eebf86ab7e13975942dc53a492d97` |
+| `jev/prompts/v2.json` | `/Users/r4to/Script/boar/rnd/kiln/exp-04-jev/prompts/v2.json` (exp-04 prompt v2, FROZEN 2026-09-30) | `3426670d8f4904763506fe04316de8723a86f2e81eb58b28ea3835df481b546d` |
 | `safety/track.v0.3.jsonl` | `/Users/r4to/Script/boar/rnd/bench/safety/track.v0.3.jsonl` | `b7c87b1e5e2a7743cb8d5eaa3ad4b7c2ab5104ab45427f424ba7734fd3c3ec29` |
 
 Ported (not copied byte for byte):

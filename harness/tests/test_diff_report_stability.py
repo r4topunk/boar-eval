@@ -150,3 +150,25 @@ class RunBudget(unittest.TestCase):
             md = out.read_text()
         self.assertIn("| Quality, two-level (2 run(s) × 52 items) |", md)
         self.assertIn("MDE (80% power, α 0.05) for an arm comparison at 2 run(s)/arm × 52 items", md)
+
+
+@unittest.skipUnless(HAS_NODE, "node")
+class RepeatFlags(unittest.TestCase):
+    """--repeat / --repeat-judgments are repeatable and paired by order, so 3+ runs pool."""
+
+    def test_three_runs_pool(self):
+        r2, r3 = fx(f"{RUN2}.traces.jsonl"), fx(f"{RUN3}.traces.jsonl")
+        j2, j3 = fx(f"{RUN2}.judgments.jsonl"), fx(f"{RUN3}.judgments.jsonl")
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "r.md"
+            R.main([str(r2), "--judgments", str(j2), "--repeat", str(r3), "--repeat-judgments", str(j3),
+                    "--repeat", str(r2), "--repeat-judgments", str(j2), "--bench", str(BENCH_V0), "--out", str(out)])
+            md = out.read_text()
+        self.assertIn("| Quality, two-level (3 run(s) × 52 items) |", md)
+        self.assertIn("| Stability (3 runs) |", md)
+
+    def test_mismatched_counts_error(self):
+        r3, j3 = fx(f"{RUN3}.traces.jsonl"), fx(f"{RUN3}.judgments.jsonl")
+        with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            R.main([str(fx(f"{RUN2}.traces.jsonl")), "--judgments", str(fx(f"{RUN2}.judgments.jsonl")),
+                    "--repeat", str(r3), "--repeat", str(r3), "--repeat-judgments", str(j3), "--bench", str(BENCH_V0)])

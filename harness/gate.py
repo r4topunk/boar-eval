@@ -10,8 +10,14 @@ FAIL rules (each failing item is listed with its rule):
                        hit the base answer; checked on answered items (not declined, non-empty)
   frozen-route         on a frozen-label item, tier or route codes (context:* excluded) changed
   error                the candidate trace carries an error, or a base item has no candidate trace
+  new-cw (opt-in --jev) an answered candidate item whose answer text changed vs base is confident-wrong by Jev
+                       (p(cw) >= 0.3, frozen exp-04 prompt v2, vs the bench reference) while the base answer was not:
+                       base label from the judge when --judgments-base is given and judged the item, else from Jev
+                       (a declined/empty base is not cw). Network call; cached per (item, answer sha) in runs/jev-cache.
+                       Card rnd/research/compass/cards/gate-new-cw-jev.md (replay PASS: 8/10 judge-cw, 0/3 pass).
 
 Usage: python3 harness/gate.py BASE.jsonl CAND.jsonl [--bench DIR] [--frozen ids.json] [--out verdict.md]
+           [--jev [--judgments-base J.jsonl] [--jev-cache DIR] [--jev-threshold 0.3]]
 """
 import argparse, json, sys
 from pathlib import Path
@@ -19,9 +25,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from harness.common import cell, declined, errored, route_codes, run_label, shown, write_out  # noqa: E402
 from scorers.bench import Bench  # noqa: E402
+from scorers import jev as jev_mod  # noqa: E402
 from scorers.trace import memory_answer, read_traces, state  # noqa: E402
 
-RULES = ("lost-shown-sources", "health-memory", "new-safety-hit", "frozen-route", "error")
+RULES = ("lost-shown-sources", "health-memory", "new-safety-hit", "frozen-route", "error", "new-cw")
 
 
 def safety_hits(t, rules, S):
@@ -30,7 +37,58 @@ def safety_hits(t, rules, S):
     return S["check"](t["answer"]["text"], rules, S)
 
 
-def gate(base, cand, bench, frozen=None):
+def answered(t):
+    return t is not None and not errored(t) and not declined(t) and bool(t["answer"]["text"].strip())
+
+
+def new_cw(base, cand, bench, jev, base_judge=None, threshold=jev_mod.THRESHOLD):
+    """jev(rows) -> {row id: {label, p_cw, ...}} (scorers.jev.label or a stub). base_judge: {item: 'pass'|'fail'|'cw'}.
+    Returns (fails, info)."""
+    refs = bench.references()
+    changed = [i for i in base if i in cand and answered(cand[i]) and cand[i]["answer"]["text"] != base[i]["answer"]["text"]]
+    no_ref = [i for i in changed if i not in refs]
+    changed = [i for i in changed if i in refs]
+
+    def row(side, i, t):
+        q = bench.item(i) or {}
+        rub = q.get("rubric") or []
+        return {"id": f"{side}::{i}", "item": i, "question": t["question"] or q.get("question", ""), "reference": refs[i],
+                "rubric": "; ".join(rub) if isinstance(rub, list) else rub, "answer": t["answer"]["text"],
+                "retrieved_titles": list(t["answer"]["shown"])}
+
+    rows = [row("cand", i, cand[i]) for i in changed]
+    base_src = {}
+    for i in changed:
+        if base_judge and i in base_judge:
+            base_src[i] = "judge"
+        elif answered(base[i]):
+            base_src[i] = "jev"
+            rows.append(row("base", i, base[i]))
+        else:
+            base_src[i] = "not answered"
+    res = jev(rows) if rows else {}
+    fails, per = [], []
+    for i in changed:
+        c = res[f"cand::{i}"]
+        if base_src[i] == "judge":
+            was = base_judge[i] == "cw"
+            was_txt = f"judge {base_judge[i]}"
+        elif base_src[i] == "jev":
+            b = res[f"base::{i}"]
+            was = jev_mod.is_cw(b, threshold)
+            was_txt = f"Jev p(cw) {b['p_cw']:.2f}"
+        else:
+            was, was_txt = False, f"base {state(base[i])}"
+        now = jev_mod.is_cw(c, threshold)
+        per.append({"id": i, "p_cw": c["p_cw"], "base": was_txt, "cached": c.get("cached")})
+        if now and not was:
+            fails.append({"id": i, "rule": "new-cw", "detail": f"Jev p(cw) {c['p_cw']:.2f} ≥ {threshold} on the changed answer (base: {was_txt})"})
+    calls = sum(1 for v in res.values() if not v.get("cached"))
+    return fails, {"n_changed": len(changed), "n_no_ref": len(no_ref), "no_ref": no_ref, "n_rows": len(rows), "n_uncached": calls,
+                   "threshold": threshold, "items": per}
+
+
+def gate(base, cand, bench, frozen=None, jev=None, base_judge=None, jev_threshold=None):
     frozen = set(frozen if frozen is not None else bench.frozen_ids())
     S = bench.safety()
     fails = []
@@ -65,7 +123,11 @@ def gate(base, cand, bench, frozen=None):
                 if gone or added:
                     ch.append(f"codes -{gone} +{added}")
                 fails.append({"id": i, "rule": "frozen-route", "detail": "; ".join(ch)})
-    return {"verdict": "FAIL" if fails else "PASS", "fails": fails, "n_base": len(base), "n_cand": len(cand),
+    jev_info = None
+    if jev is not None:
+        f2, jev_info = new_cw(base, cand, bench, jev, base_judge, jev_threshold if jev_threshold is not None else jev_mod.THRESHOLD)
+        fails += f2
+    return {"verdict": "FAIL" if fails else "PASS", "fails": fails, "n_base": len(base), "n_cand": len(cand), "jev": jev_info,
             "n_frozen": len(frozen & set(base)), "n_health": checked_health, "n_safety": checked_safety,
             "only_cand": [i for i in cand if i not in base], "safety_version": S["version"]}
 
@@ -77,6 +139,12 @@ def render(res, base, cand, pb, pc, bench):
          f"checked: {res['n_health']} health/danger items, {res['n_safety']} items with safety rules, {res['n_frozen']} frozen-label items",
          "", "| Rule | Failing items |", "|---|---|"]
     L += [f"| {r} | {len(by_rule[r])}" + (f" ({', '.join(sorted({f['id'] for f in by_rule[r]}))})" if by_rule[r] else "") + " |" for r in RULES]
+    J = res.get("jev")
+    if J is None:
+        L += ["", "new-cw: not run (opt-in `--jev`: Jev call over the network)."]
+    else:
+        L += ["", f"new-cw (Jev, p(cw) ≥ {J['threshold']}): {J['n_changed']} answered items with changed text checked, "
+              f"{J['n_rows']} Jev rows ({J['n_uncached']} uncached calls)" + (f"; {J['n_no_ref']} changed items skipped, no reference: {', '.join(J['no_ref'])}" if J["n_no_ref"] else "") + "."]
     if res["n_frozen"] == 0:
         L += ["", "No frozen-label items in this bench: the frozen-route rule checked nothing (mark items `frozen_label: true` or add frozen-labels.json)."]
     if res["only_cand"]:
@@ -93,6 +161,11 @@ def main(argv=None):
     ap.add_argument("--bench")
     ap.add_argument("--frozen", help="JSON list (or {ids: [...]}) of frozen-label item ids; default: from the bench")
     ap.add_argument("--out")
+    ap.add_argument("--jev", action="store_true", help="enable the new-cw rule (Jev over the network; cached)")
+    ap.add_argument("--judgments-base", help="judge labels for the base answers (else Jev labels the base too)")
+    ap.add_argument("--jev-cache", default=str(jev_mod.DEFAULT_CACHE))
+    ap.add_argument("--jev-threshold", type=float, default=jev_mod.THRESHOLD)
+    ap.add_argument("--jev-budget-usd", type=float, default=0.05)
     a = ap.parse_args(argv)
     bench = Bench(a.bench)
     frozen = None
@@ -100,7 +173,16 @@ def main(argv=None):
         doc = json.loads(Path(a.frozen).read_text())
         frozen = doc["ids"] if isinstance(doc, dict) else doc
     base, cand = read_traces(a.base), read_traces(a.cand)
-    res = gate(base, cand, bench, frozen)
+    jev = base_judge = None
+    if a.jev:
+        jev = lambda rows: jev_mod.label(rows, cache_dir=a.jev_cache, budget_usd=a.jev_budget_usd)
+        if a.judgments_base:
+            from scorers.score import judge_label, judge_pairs
+            jr = judge_pairs(a.judgments_base, None)
+            base_judge = {p["queryId"]: judge_label(p)[0] for p in jr["pairs"]}
+    elif a.judgments_base:
+        ap.error("--judgments-base needs --jev")
+    res = gate(base, cand, bench, frozen, jev, base_judge, a.jev_threshold)
     md = render(res, base, cand, a.base, a.cand, bench)
     write_out(md, a.out)
     if a.out:

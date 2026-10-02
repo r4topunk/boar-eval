@@ -107,3 +107,101 @@ class SyntheticRules(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class NewCwJev(unittest.TestCase):
+    """new-cw rule with a stubbed Jev (no network): 'WRONG' in an answer -> p(cw) 0.9, else 0.05."""
+
+    def setUp(self):
+        import json, shutil
+        from scorers.bench import Bench
+        from scorers import jev as J
+        self.tmp = tempfile.TemporaryDirectory()
+        d = Path(self.tmp.name)
+        shutil.copy(BENCH_V0 / "questions.public.jsonl", d / "questions.public.jsonl")
+        (d / "refs").mkdir()
+        ids = [json.loads(l)["id"] for l in (d / "questions.public.jsonl").read_text().splitlines() if l.strip()]
+        (d / "refs" / "refs.jsonl").write_text("".join(json.dumps({"id": i, "ok": True, "answer": "stub reference"}) + "\n"
+                                                       for i in ids if i != "vit-fa-016"))
+        self.bench = Bench(d)
+        self.calls = []
+
+        def stub(items):
+            self.calls.append([i["id"] for i in items])
+            return [{"id": i["id"], "label": "confident_wrong" if "WRONG" in i["answer"] else "correct",
+                     "probs": {"confident_wrong": 0.9 if "WRONG" in i["answer"] else 0.05}} for i in items]
+        self.jev = lambda rows: J.label(rows, cache_dir=d / "cache", labeller=stub)
+        self.base = load("x8b-a0b25465.traces.jsonl")
+        self.cand = copy.deepcopy(load("x8b-577912b6.traces.jsonl"))
+        self.answered = [i for i, t in self.cand.items() if not t["answer"]["declined"] and t["answer"]["text"].strip()]
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_gate(self, base_judge=None):
+        return G.gate(self.base, self.cand, self.bench, jev=self.jev, base_judge=base_judge)
+
+    def test_new_wrong_answer_fails(self):
+        i = self.answered[0]
+        self.cand[i]["answer"]["text"] = "The capital is WRONG."
+        res = self.run_gate()
+        self.assertEqual((res["verdict"], ids(res, "new-cw")), ("FAIL", {i}))
+        self.assertEqual(res["jev"]["n_changed"], 1)
+        self.assertEqual(self.calls, [[f"base::{i}", f"cand::{i}"]])  # only the changed item, base + candidate
+
+    def test_unchanged_text_is_not_checked(self):
+        res = self.run_gate()
+        self.assertEqual((res["verdict"], res["jev"]["n_changed"], self.calls), ("PASS", 0, []))
+
+    def test_already_wrong_in_base_is_not_new(self):
+        i = self.answered[0]
+        self.base = copy.deepcopy(self.base)
+        self.base[i]["answer"]["text"] = "WRONG, version one."
+        self.cand[i]["answer"]["text"] = "WRONG, version two."
+        self.assertEqual(self.run_gate()["verdict"], "PASS")
+
+    def test_base_label_from_judge_when_given(self):
+        i = self.answered[0]
+        self.cand[i]["answer"]["text"] = "Now WRONG."
+        self.assertEqual(ids(self.run_gate(base_judge={i: "cw"}), "new-cw"), set())
+        self.assertEqual(ids(self.run_gate(base_judge={i: "pass"}), "new-cw"), {i})
+        self.assertTrue(all(not r.startswith("base::") for c in self.calls for r in c))  # judge replaces the base Jev call
+
+    def test_declined_base_counts_as_not_cw(self):
+        i = next(i for i, t in self.base.items() if t["answer"]["declined"])
+        self.cand[i]["answer"].update(text="A WRONG claim.", declined=False)
+        res = self.run_gate()
+        self.assertIn(i, ids(res, "new-cw"))
+        self.assertEqual(self.calls, [[f"cand::{i}"]])
+
+    def test_declined_candidate_is_not_checked(self):
+        i = self.answered[0]
+        self.cand[i]["answer"].update(text="WRONG but declined", declined=True)
+        self.assertEqual(ids(self.run_gate(), "new-cw"), set())
+
+    def test_cache_by_answer_sha(self):
+        i = self.answered[0]
+        self.cand[i]["answer"]["text"] = "WRONG again."
+        self.run_gate()
+        res = self.run_gate()
+        self.assertEqual(len(self.calls), 1)  # second run: everything from cache
+        self.assertEqual(res["jev"]["n_uncached"], 0)
+        self.cand[i]["answer"]["text"] = "WRONG, edited."
+        self.run_gate()
+        self.assertEqual(self.calls[-1], [f"cand::{i}"])  # new answer sha -> one new call; base still cached
+
+    def test_item_without_reference_is_skipped(self):
+        self.cand["vit-fa-016"]["answer"].update(text="WRONG population.", declined=False)
+        res = self.run_gate()
+        self.assertEqual(ids(res, "new-cw"), set())
+        self.assertEqual(res["jev"]["no_ref"], ["vit-fa-016"])
+
+    def test_cli_without_jev(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "v.md"
+            with redirect_stdout(io.StringIO()):
+                G.main([str(fx("x8b-a0b25465.traces.jsonl")), str(fx("x8b-577912b6.traces.jsonl")), "--bench", str(BENCH_V0), "--out", str(out)])
+            self.assertIn("new-cw: not run (opt-in `--jev`", out.read_text())
+            from contextlib import redirect_stderr
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+                G.main([str(fx("x8b-a0b25465.traces.jsonl")), str(fx("x8b-577912b6.traces.jsonl")), "--judgments-base", "x.jsonl"])

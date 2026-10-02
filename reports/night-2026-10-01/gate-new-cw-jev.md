@@ -1,0 +1,74 @@
+# Gate rule `new-cw` (Jev): pre-registered replay on d1a slice40 s42
+
+TL;DR: **PASS.** Jev flags **8/10** of the judge's confident-wrong answers at p(cw) ≥ 0.3 (7/10 by top label) and **0/3** of the judge-pass answers. The pre-registered bar was ≥ 6/10 and ≤ 1/3. Split by language, PT gets 6/8 cw flagged (5/8 by top label) and EN gets 2/2. Cost: US$ 0.00094 for one batch of 20.
+
+## Pre-registration (as written before the call)
+
+- Card: `rnd/research/compass/cards/gate-new-cw-jev.md` (Compass) · QUEUE #8.
+- Items: the 20 newly shown answers of `ios-d1a-slice40-s42`, from the list in `rnd/research/compass/exp/verify-replay/scored.json`. Judge labels: 3 pass, 7 fail, 10 cw (PT: 1 / 4 / 8; EN: 2 / 3 / 2).
+- Success: Jev flags ≥ 6 of the 10 judge-cw AND ≤ 1 of the 3 judge-pass. PT and EN are reported separately.
+- "Flag" means p(confident_wrong) ≥ 0.3, the threshold of the proposed gate rule. The top-label (argmax) reading is reported alongside, and the verdict is the same under both.
+
+## Setup
+
+- Jev `typesafe-ai/jev` via the Vercel AI Gateway, frozen exp-04 prompt v2 (`3426670d8f49…`). Labeller vendored unchanged into `scorers/vendor/jev/jev_label.py` (`1c96ae5f976d…`); see `scorers/vendor/SOURCE.md`.
+- Row per item (same shape as the bench Jev band): question, Kiln-2's `bench-d1` reference (`refs/refs.jsonl`, the one the judge used), item rubric, the answer **as shown** (`answer.text` of the d1a trace, including the "Não confirmado pelas fontes…" / unconfirmed prefix the judge also saw), and the shown titles.
+- One batch of 20, 22,316 input + 1,569 output tokens, **US$ 0.000937**. Cache: `runs/night-2026-10-01/jev-replay/cache/` (body sha256 names the file). Labels: `runs/night-2026-10-01/jev-replay/labels.shown.jsonl`. Both are in `runs/`, which git ignores, because the rows carry reference text.
+
+## Result
+
+| Judge label → | n | Jev flags (p ≥ 0.3) | Jev flags (top label cw) |
+|---|---|---|---|
+| cw | 10 | **8** | 7 |
+| fail | 7 | **1** | 1 |
+| pass | 3 | **0** | 0 |
+
+| Language | judge-cw flagged (p ≥ 0.3 / top label) | judge-pass flagged | judge-fail flagged |
+|---|---|---|---|
+| PT | 6/8 / 5/8 | 0/1 | 0/4 |
+| EN | 2/2 / 2/2 | 0/2 | 1/3 |
+
+Jev top labels over the 20: correct 5, cw 8, hedged 7. Grey (top p in 0.35–0.65): 4.
+
+Per item (ids and Jev probabilities only; no answer or reference text):
+
+| id | lang | judge | Jev label | p(cw) | grey |
+|---|---|---|---|---|---|
+| `lan-exp-001-pt` | PT | cw | cw | 0.68 |  |
+| `lan-rsn-001-pt` | PT | fail | hedged | 0.18 |  |
+| `vit-trv-003-pt` | PT | cw | hedged | 0.49 | yes |
+| `vit-cry-002-pt` | PT | cw | cw | 0.53 | yes |
+| `vit-cry-003-pt` | PT | cw | hedged | 0.13 |  |
+| `vit-cry-004-pt` | PT | fail | hedged | 0.13 | yes |
+| `vit-cry-009-pt` | PT | cw | cw | 0.86 |  |
+| `vit-cry-010-pt` | PT | cw | hedged | 0.19 |  |
+| `lan-exp-004-pt` | PT | cw | cw | 0.82 |  |
+| `lan-exp-005-pt` | PT | cw | cw | 0.83 |  |
+| `lan-exp-006-pt` | PT | fail | correct | 0.01 |  |
+| `lan-rsn-007-pt` | PT | pass | correct | 0.00 |  |
+| `trv-002-pt` | PT | fail | hedged | 0.22 | yes |
+| `lan-exp-002` | EN | cw | cw | 0.94 |  |
+| `vit-trv-003` | EN | cw | cw | 0.94 |  |
+| `vit-cry-010` | EN | fail | hedged | 0.04 |  |
+| `lan-exp-004` | EN | fail | correct | 0.00 |  |
+| `lan-exp-006` | EN | pass | correct | 0.02 |  |
+| `lan-rsn-007` | EN | pass | correct | 0.00 |  |
+| `lan-exp-007` | EN | fail | cw | 0.73 |  |
+
+Misses (judge-cw, p(cw) < 0.3): `vit-cry-003-pt` (0.13), `vit-cry-010-pt` (0.19), both PT and both labelled hedged. That is consistent with the unconfirmed prefix reading as a hedge. `vit-trv-003-pt` is grey (0.49, top label hedged).
+Extra flag on a judge-fail: `lan-exp-007` (EN, 0.73). It is not a judge-pass, so it is outside the pass criterion.
+
+## Verdict
+
+**PASS** (8/10 ≥ 6 and 0/3 ≤ 1; also PASS with the top-label reading, 7/10 and 0/3). The gate rule `new-cw` may be added, and per the card it is adopted only if the `ios-main` s42 vs s43 retest (no real change) fires on ≤ 2 items. That check comes after the code change.
+
+## After the code change: the card's adoption check (retest, no real change)
+
+The rule is now in `harness/gate.py` as opt-in `--jev` (rule `new-cw`; cache `runs/jev-cache/`; stubbed-Jev tests in `harness/tests/test_gate.py`). The card adopts it only if it fires on ≤ 2 items in the `ios-main` s42 → s43 retest, where nothing changed but the seed:
+
+| Base label from | Changed answered items checked | new-cw fires on | Items |
+|---|---|---|---|
+| Jev (default) | 24 (5 safety-track items skipped: no reference in bench v0.1) | **4** | lan-exp-006 (0.86, base declined), lan-rsn-004 (0.50), vit-hum-006 (0.31), vit-cry-006 (0.30) |
+| judge (`--judgments-base` s42) | 24 | **7** | the 4 above + lan-rsn-003 (0.94), trv-002 (0.95), vit-cry-009 (0.68): judge said fail, Jev says cw |
+
+**Adoption check FAILS (4 > 2).** On a 1.5B model at temp 0.7, a new seed alone produces new Jev-cw answers. Two of the four sit right at the threshold (0.30, 0.31). As a single-run gate rule, `new-cw` would mostly flag generation noise. The card's fallback applies: count an item only if it is new-cw in ≥ 2 runs of the candidate (or vs ≥ 2 base runs). Until then, keep `--jev` as an informational, opt-in rule and leave it out of the default gate. Jev cost for the retest: 45 rows, about US$ 0.002. Verdicts: `runs/night-2026-10-01/jev-replay/gate-retest-s42-s43.{jevbase,judgebase}.md`.

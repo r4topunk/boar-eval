@@ -71,6 +71,12 @@ class Bench:
         legacy = self.dir.parent.parent / "refs" / self.dir.name / "claude-code__opus.jsonl"
         return legacy if legacy.exists() else None
 
+    def references(self):
+        """{item id: reference answer text} (ok rows of the references file), {} when the bench has none."""
+        if not self.refs_path or not Path(self.refs_path).exists():
+            return {}
+        return {r["id"]: r["answer"] for r in read_jsonl(self.refs_path) if r.get("ok", True) and r.get("answer")}
+
     def refs_manifest(self):
         if not self.refs_path:
             return None
