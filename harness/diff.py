@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from harness.common import mde_table, mde_text, pair_scores, cell, declined, errored, fmt_ms, route_codes, run_label, short, shown, titles, write_out  # noqa: E402
 from scorers import stats  # noqa: E402
 from scorers.score import judge_label, judge_pairs  # noqa: E402
+from scorers.timing import visible_timing  # noqa: E402
 from scorers.trace import is_desktop, read_traces  # noqa: E402
 
 
@@ -31,10 +32,14 @@ def summary(ts):
     for t in ts:
         tiers[str(t["route"]["tier"])] = tiers.get(str(t["route"]["tier"]), 0) + 1
     tm = lambda k: [t["timing"][k] for t in ts]
+    vt = [visible_timing(t) for t in ts]
+    vis = [v["ttft_visible_ms"] for v in vt]
+    hid = [v["hidden_think_ms"] for v in vt]
     return {"n": len(ts), "errors": sum(map(errored, ts)), "declined": sum(map(declined, ts)),
             "weak": sum(1 for t in ts if t["answer"]["weakSources"]), "noshown": sum(1 for t in ts if not shown(t)),
             "tiers": dict(sorted(tiers.items())),
-            "ttft50": stats.pctl(tm("ttftMs"), .5), "ttft95": stats.pctl(tm("ttftMs"), .95),
+            "ttft50": stats.pctl(vis, .5), "ttft95": stats.pctl(vis, .95),
+            "rttft50": stats.pctl(tm("ttftMs"), .5), "rttft95": stats.pctl(tm("ttftMs"), .95), "hid50": stats.pctl(hid, .5),
             "tot50": stats.pctl(tm("totalMs"), .5), "tot95": stats.pctl(tm("totalMs"), .95), "ret50": stats.pctl(tm("retrievalMs"), .5)}
 
 
@@ -113,7 +118,9 @@ def render(res, a, b, pa, pb, la, lb):
          f"| weak_sources | {sa['weak']}/{sa['n']} | {sb['weak']}/{sb['n']} |",
          f"| no shown sources | {sa['noshown']}/{sa['n']} | {sb['noshown']}/{sb['n']} |",
          f"| tier | {sa['tiers']} | {sb['tiers']} |",
-         f"| TTFT p50 / p95{where} | {fmt_ms(sa['ttft50'])} / {fmt_ms(sa['ttft95'])} | {fmt_ms(sb['ttft50'])} / {fmt_ms(sb['ttft95'])} |",
+         f"| visible TTFT p50 / p95{where} | {fmt_ms(sa['ttft50'])} / {fmt_ms(sa['ttft95'])} | {fmt_ms(sb['ttft50'])} / {fmt_ms(sb['ttft95'])} |",
+         f"| receipt TTFT (first token, may be empty) p50 / p95{where} | {fmt_ms(sa['rttft50'])} / {fmt_ms(sa['rttft95'])} | {fmt_ms(sb['rttft50'])} / {fmt_ms(sb['rttft95'])} |",
+         f"| hidden thinking p50{where} | {fmt_ms(sa['hid50'])}{' **(hidden thinking)**' if (sa['hid50'] or 0) > 1000 else ''} | {fmt_ms(sb['hid50'])}{' **(hidden thinking)**' if (sb['hid50'] or 0) > 1000 else ''} |",
          f"| total p50 / p95{where} | {fmt_ms(sa['tot50'])} / {fmt_ms(sa['tot95'])} | {fmt_ms(sb['tot50'])} / {fmt_ms(sb['tot95'])} |",
          f"| retrieval p50{where} | {fmt_ms(sa['ret50'])} | {fmt_ms(sb['ret50'])} |",
          "", f"Identical answer text: **{res['identical_answers']}/{len(res['ids'])}** · items that lost their shown sources: **{len(res['lost_source'])}**"

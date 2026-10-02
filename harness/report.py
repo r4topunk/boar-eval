@@ -15,6 +15,7 @@ from scorers import stats  # noqa: E402
 from scorers.bench import Bench  # noqa: E402
 from scorers.retrieval import DEFAULT_K, score_retrieval  # noqa: E402
 from scorers.score import SCORER_VERSION, judge_pairs, score  # noqa: E402
+from scorers.timing import visible_timing  # noqa: E402
 from scorers.trace import adapters, read_traces, sha256  # noqa: E402
 
 DESKTOP = "desktop, not phone"
@@ -34,8 +35,12 @@ def latency(traces):
     def col(k, pred=lambda t: True):
         return [t["timing"][k] for t in ts if t["timing"][k] is not None and pred(t)]
     gen = lambda t: (t["timing"]["outputTokens"] or 0) > 0
+    vt = [visible_timing(t) for t in ts]
+    hidden = [v["hidden_think_ms"] for v in vt if v["hidden_think_ms"] is not None]
     rows = {
-        "first visible text (ttftMs)": col("ttftMs"),
+        "first visible text (ttft_visible_ms)": [v["ttft_visible_ms"] for v in vt if v["ttft_visible_ms"] is not None],
+        "first token, receipt (ttftMs; may be empty text)": col("ttftMs"),
+        "hidden thinking before first visible token (hidden_think_ms)": hidden,
         "complete answer (totalMs)": col("totalMs"),
         "retrieval (retrievalMs)": col("retrievalMs"),
         "prefill (prefillMs)": col("prefillMs"),
@@ -44,7 +49,10 @@ def latency(traces):
     out = {}
     for k, xs in rows.items():
         out[k] = {"n": len(xs), "p50": stats.pctl(xs, 0.5), "p95": stats.pctl(xs, 0.95)}
-    return {"where": where(traces), "rows": out, "n": len(ts),
+    hp50 = stats.pctl(hidden, 0.5)
+    return {"where": where(traces), "rows": out, "n": len(ts), "hidden_think_p50": hp50,
+            "hidden_thinking": hp50 is not None and hp50 > 1000,
+            "n_visible_unknown": sum(1 for v in vt if v["ttft_visible_ms"] is None),
             "host": sorted({t["runtime"]["host"] for t in ts}),
             "loadAvg1m": stats.pctl([t["runtime"].get("loadAvg1m") for t in ts], 0.5)}
 
@@ -126,8 +134,9 @@ def render(rep, title):
                  f"on-topic gold dropped before the answer: {R['n_on_topic_gold_dropped']} · declined with gold in sources: {R['n_declined_with_gold']} |")
     else:
         L.append(f"| Retrieval | 0 | no gold | — | {R['line']} |")
-    ttft, tot = Lt["rows"]["first visible text (ttftMs)"], Lt["rows"]["complete answer (totalMs)"]
-    L.append(f"| Latency ({Lt['where']}) | {ttft['n']} | TTFT p50 {fmt_ms(ttft['p50'])} · total p50 {fmt_ms(tot['p50'])} | — | p95 TTFT {fmt_ms(ttft['p95'])} · total {fmt_ms(tot['p95'])} |")
+    ttft, tot = Lt["rows"]["first visible text (ttft_visible_ms)"], Lt["rows"]["complete answer (totalMs)"]
+    L.append(f"| Latency ({Lt['where']}) | {ttft['n']} | visible TTFT p50 {fmt_ms(ttft['p50'])} · total p50 {fmt_ms(tot['p50'])} | — | p95 visible TTFT {fmt_ms(ttft['p95'])} · total {fmt_ms(tot['p95'])}"
+             + (f" · **hidden thinking** p50 {fmt_ms(Lt['hidden_think_p50'])}" if Lt["hidden_thinking"] else "") + " |")
     L.append(f"| Resources ({Rs['where']}) | {Rs['n']} | " + ("not measured" if not Rs["n"] else f"peak RSS p50 {Rs['peak_rss_p50']:.0f} MB · max {Rs['peak_rss_max']:.0f} MB") +
              " | — | " + ("desktop adapter leaves resources null" if Rs["where"] == DESKTOP else f"thermal {Rs['thermal'] or 'n/a'} · sustained min {fmt(Rs['sustained_min'])}") + " |")
     if St:
@@ -202,6 +211,9 @@ def render(rep, title):
         L.append("Desktop numbers (desktop-node adapter): a relative signal between arms on the same host, never a phone number.")
     L += [f"Host: {', '.join(Lt['host'])}" + (f" · median 1-min load {Lt['loadAvg1m']:.1f}" if Lt["loadAvg1m"] is not None else "") + ".", "",
           "| Stage | n | p50 | p95 |", "|---|---|---|---|"]
+    if Lt["hidden_thinking"]:
+        L.insert(len(L) - 3, f"**Hidden thinking:** the model generates p50 {fmt_ms(Lt['hidden_think_p50'])} of invisible tokens before the first visible one; "
+                 "the receipt's ttftMs (first, possibly empty, token) understates what the user waits. TTFT below is the first visible text.")
     for k, v in Lt["rows"].items():
         f = (lambda x: fmt(x, 1)) if "tok/s" in k else fmt_ms
         L.append(f"| {k} | {v['n']} | {f(v['p50']) if v['n'] else 'not measured'} | {f(v['p95']) if v['n'] else 'not measured'} |")

@@ -31,7 +31,7 @@ class Diff(unittest.TestCase):
     def test_render_desktop_label(self):
         a, b = load("x8b-14de107.traces.jsonl"), load("x8b-577912b6.traces.jsonl")
         md = D.render(D.diff(a, b), a, b, "a.jsonl", "b.jsonl", "14de107", "577912b6")
-        self.assertIn("| TTFT p50 / p95 (desktop) |", md)
+        self.assertIn("| visible TTFT p50 / p95 (desktop) |", md)
         self.assertIn("**Worse: 9**", md)
 
     @unittest.skipUnless(HAS_NODE, "node")
