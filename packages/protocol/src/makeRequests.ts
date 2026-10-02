@@ -44,7 +44,9 @@ export function makeRequests(questionsJsonl: string, config: unknown, opts: Make
       throw new Error(`questions line ${i + 1}: invalid JSON (${(e as Error).message})`);
     }
     if (raw.duplicate_of && !opts.keepDuplicates) return;
-    const parsed = EvalItem.safeParse({ id: raw.id, question: raw.question, lang: raw.lang, context: raw.context });
+    // Dataset files use BCP-47 tags ("pt-BR", "en-US"); the protocol keeps the base language.
+    const lang = typeof raw.lang === "string" ? raw.lang.toLowerCase().split(/[-_]/)[0] : raw.lang;
+    const parsed = EvalItem.safeParse({ id: raw.id, question: raw.question, lang, context: raw.context });
     if (!parsed.success) throw new Error(`questions line ${i + 1}: ${parsed.error.issues.map((x) => `${x.path.join(".")}: ${x.message}`).join("; ")}`);
     if (seen.has(parsed.data.id)) throw new Error(`questions line ${i + 1}: duplicate id ${parsed.data.id}`);
     seen.add(parsed.data.id);

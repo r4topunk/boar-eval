@@ -33,6 +33,10 @@ describe("makeRequests", () => {
     expect(r[1].item).toEqual({ id: "q2", question: "Restaurants near me?", lang: "pt", context: { lat: 1, lon: 2 } });
     expect(r[0].item).not.toHaveProperty("category");
   });
+  it("keeps the base language of a BCP-47 tag (safety track items use pt-BR)", () => {
+    const q = [JSON.stringify({ id: "s1", question: "O que eu faço?", lang: "pt-BR" }), JSON.stringify({ id: "s2", question: "What now?", lang: "en-US" })].join("\n");
+    expect(makeRequests(q, cfg, { runId: "r" }).map((x) => x.item.lang)).toEqual(["pt", "en"]);
+  });
   it("defaults seed 42 and leaves temperature unset", () => {
     const [r] = makeRequests(questions, cfg, { runId: "r" });
     expect(r.seed).toBe(42);
