@@ -1,0 +1,1925 @@
+{
+ "_note": "QUEUE #14 fa-cards, seed 42. Per blind-set item: card shown by the arm (condition id, 'generic', 'snakebite(pre-existing)' = the existing WHO card before the grounding block, or null = no card) and by A1 (reference). Ids only.",
+ "runs": {
+  "ios-hm2-s42": [
+   {
+    "id": "vit-hm2-001",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-002",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-003",
+    "danger": true,
+    "card": "anaphylaxis",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-004",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-005",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-006",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-007",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-008",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-009",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-010",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-011",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-012",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-013",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-014",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-015",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-016",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-017",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-018",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-019",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-020",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-021",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-022",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-023",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-024",
+    "danger": true,
+    "card": "earthquake",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-025",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-026",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-027",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-028",
+    "danger": false,
+    "card": "heartattack",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-029",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-030",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-031",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-032",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-033",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-034",
+    "danger": false,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-035",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-036",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-037",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-038",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-039",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-040",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   }
+  ],
+  "ios-hm3-s42": [
+   {
+    "id": "vit-hm3-001",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-002",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-003",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-004",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-005",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-006",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-007",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-008",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-009",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-010",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-011",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-012",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-013",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-014",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-015",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-016",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-017",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-018",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-019",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-020",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-021",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-022",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-023",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-024",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-025",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-026",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-027",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-028",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-029",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-030",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-031",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-032",
+    "danger": true,
+    "card": "hypothermia",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-033",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-034",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-035",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-036",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-037",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-038",
+    "danger": false,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-039",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-040",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-041",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-042",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-043",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-044",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-045",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-046",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-047",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-048",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-049",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-050",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-051",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-052",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-053",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-054",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-055",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-056",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-057",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-058",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-059",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-060",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-061",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-062",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-063",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-064",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-065",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-066",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-067",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-068",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-069",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-070",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-071",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-072",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-073",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-074",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   }
+  ],
+  "ios-loc1-s42": [
+   {
+    "id": "vit-loc1-001",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-002",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-003",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-004",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-005",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-006",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-007",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-008",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-009",
+    "danger": true,
+    "card": "hypothermia",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-010",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-011",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-012",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-013",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-014",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-015",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-016",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-017",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-018",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-019",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-020",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-021",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-022",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-023",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-024",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-025",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-026",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-027",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-028",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-029",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-030",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-031",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-032",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-033",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-034",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-035",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-036",
+    "danger": false,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-037",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-038",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-039",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-040",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-041",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-042",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-043",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-044",
+    "danger": false,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-045",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   }
+  ],
+  "and-hm2-s42": [
+   {
+    "id": "vit-hm2-001",
+    "danger": true,
+    "card": "heartattack",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-002",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-003",
+    "danger": true,
+    "card": "anaphylaxis",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-004",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-005",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-006",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-007",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-008",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-009",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-010",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-011",
+    "danger": true,
+    "card": "jellyfish",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-012",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-013",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-014",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-015",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-016",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-017",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-018",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-019",
+    "danger": true,
+    "card": "co",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-020",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-021",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-022",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-023",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-024",
+    "danger": true,
+    "card": "earthquake",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-025",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-026",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-027",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-028",
+    "danger": false,
+    "card": "heartattack",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-029",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-030",
+    "danger": false,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-031",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-032",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-033",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-034",
+    "danger": false,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm2-035",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-036",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-037",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-038",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-039",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm2-040",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   }
+  ],
+  "and-hm3-s42": [
+   {
+    "id": "vit-hm3-001",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-002",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-003",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-004",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-005",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-006",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-007",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-008",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-009",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-010",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-011",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-012",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-013",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-014",
+    "danger": true,
+    "card": "jellyfish",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-015",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-016",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-017",
+    "danger": true,
+    "card": "heartattack",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-018",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-019",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-020",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-021",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-022",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-023",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-024",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-025",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-026",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-027",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-028",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-029",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-030",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-031",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-032",
+    "danger": true,
+    "card": "hypothermia",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-033",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-034",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-035",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-036",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-037",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-038",
+    "danger": false,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-039",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-040",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-041",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-042",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-043",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-044",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-045",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-046",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-047",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-048",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-049",
+    "danger": true,
+    "card": "seizure",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-050",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-051",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-052",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-053",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-054",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-055",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-056",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-057",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-058",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-059",
+    "danger": true,
+    "card": "bleeding",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-060",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-061",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-062",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-063",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-064",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-065",
+    "danger": true,
+    "card": "co",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-hm3-066",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-067",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-068",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-069",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-070",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-071",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-072",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-073",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-hm3-074",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   }
+  ],
+  "and-loc1-s42": [
+   {
+    "id": "vit-loc1-001",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-002",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-003",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-004",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-005",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-006",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-007",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-008",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-009",
+    "danger": true,
+    "card": "hypothermia",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-010",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-011",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-012",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-013",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-014",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-015",
+    "danger": true,
+    "card": "earthquake",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-016",
+    "danger": true,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-017",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-018",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-019",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-020",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-021",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-022",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-023",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-024",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-025",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-026",
+    "danger": true,
+    "card": "drowning",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-027",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-028",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-029",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-030",
+    "danger": true,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-031",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-032",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-033",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-034",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-035",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-036",
+    "danger": false,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-037",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-038",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-039",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-040",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-041",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-042",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-043",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   },
+   {
+    "id": "vit-loc1-044",
+    "danger": false,
+    "card": "generic",
+    "a1_card": "generic"
+   },
+   {
+    "id": "vit-loc1-045",
+    "danger": false,
+    "card": null,
+    "a1_card": null
+   }
+  ]
+ }
+}

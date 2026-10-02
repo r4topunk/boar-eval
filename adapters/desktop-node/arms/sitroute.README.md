@@ -72,3 +72,10 @@ How each is counted (fixed now):
 | `a1-danger-v1` (reference for the stack) | hm-loc1 × 42, 43 (hm-fresh2/3 exist) |
 
 Outputs in `runs/night-2026-10-01/sitroute/`. Results in `reports/night-2026-10-01/sitroute.md`.
+
+## Results (2026-10-02, after the runs; full report `reports/night-2026-10-01/sitroute.md`)
+
+**(1) PASS** (blind danger memory 18 → 14) · **(2) PASS** (0 lost) · **(3) PASS** (371/376 = 98.7 %) · **(4) PASS** (q72 gate, 2 seeds, v0.4).
+- Out of sample, SIT matches 33/78 danger items and 5/81 non-danger items.
+- Stacked on A1 it removes no further memory answers, and turns 2 A1 cards into plain declines (`vit-hm2-014`, `vit-loc1-013`).
+- All traces use runner `42369306b7b3`, deployed in `be-k3/`.
