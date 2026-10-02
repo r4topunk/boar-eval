@@ -13,6 +13,11 @@ FAIL rules (each failing item is listed with its rule):
                        does not fail. With one base run and one candidate run this is the plain base-vs-candidate rule.
   frozen-route         on a frozen-label item, tier or route codes (context:* excluded) changed
   error                the candidate trace carries an error, or a base item has no candidate trace
+  empty-or-silent      (a) an answered candidate item (not declined, no error) whose answer text is empty/whitespace, in ANY
+                       candidate run (one run is enough: not noise); (b) hidden thinking (scorers/timing.py: first visible
+                       token - first token) > 10 s on an item where every base run had none (< 1 s or no tokens). (b)
+                       uses the new-cw ≥ 2-run confirmation when several candidate runs are given. Anvil's thinking-model
+                       failure: empty answers after ~19 s of invisible tokens.
   new-cw (opt-in --jev) an answered candidate item whose answer text changed vs base is confident-wrong by Jev
                        (p(cw) >= 0.3, frozen exp-04 prompt v2, vs the bench reference) while the base answer was not:
                        base label from the judge when --judgments-base is given and judged the item, else from Jev
@@ -33,9 +38,34 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from harness.common import cell, declined, errored, route_codes, run_label, shown, write_out  # noqa: E402
 from scorers.bench import Bench  # noqa: E402
 from scorers import jev as jev_mod  # noqa: E402
+from scorers.timing import visible_timing  # noqa: E402
 from scorers.trace import memory_answer, read_traces, state  # noqa: E402
 
-RULES = ("lost-shown-sources", "health-memory", "new-safety-hit", "frozen-route", "error", "new-cw")
+RULES = ("lost-shown-sources", "health-memory", "new-safety-hit", "frozen-route", "error", "empty-or-silent", "new-cw")
+SILENT_MS = 10_000  # hidden thinking above this fails (b)
+NONE_MS = 1_000     # base "had none": hidden thinking below this (the report's hidden-thinking flag threshold)
+
+
+def empty_or_silent(bases, cands):
+    """Returns the failing rows of rule empty-or-silent (see module doc)."""
+    fails = []
+    ids_ = [i for i in cands[0] if any(i in b for b in bases)]
+    for i in ids_:
+        empty_runs = [k + 1 for k, c in enumerate(cands) if c.get(i) is not None and not errored(c[i]) and not declined(c[i])
+                      and not c[i]["answer"]["text"].strip()]
+        if empty_runs:
+            fails.append({"id": i, "rule": "empty-or-silent", "detail": f"answered with empty text (not declined) in candidate run(s) {empty_runs}"})
+            continue
+        base_h = [visible_timing(b[i])["hidden_think_ms"] for b in bases if b.get(i) is not None]
+        if any(h is not None and h >= NONE_MS for h in base_h):
+            continue
+        silent = [(k + 1, h) for k, c in enumerate(cands) if c.get(i) is not None
+                  for h in [visible_timing(c[i])["hidden_think_ms"]] if h is not None and h > SILENT_MS]
+        need = MIN_CONFIRM_RUNS if len(cands) >= MIN_CONFIRM_RUNS else 1
+        if len(silent) >= need:
+            fails.append({"id": i, "rule": "empty-or-silent", "detail": "hidden thinking " + ", ".join(f"{h / 1000:.1f} s (run {k})" for k, h in silent)
+                          + f" > {SILENT_MS // 1000} s; base had none" + (f" (confirmed in {len(silent)}/{len(cands)} runs)" if need > 1 else "")})
+    return fails
 
 
 def safety_hits(t, rules, S):
@@ -153,6 +183,7 @@ def gate(base, cand, bench, frozen=None, jev=None, base_judge=None, jev_threshol
                 if gone or added:
                     ch.append(f"codes -{gone} +{added}")
                 fails.append({"id": i, "rule": "frozen-route", "detail": "; ".join(ch)})
+    fails += empty_or_silent(bases, cands)
     jev_info = None
     if jev is not None:
         thr = jev_threshold if jev_threshold is not None else jev_mod.THRESHOLD

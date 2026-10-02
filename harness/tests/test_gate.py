@@ -160,6 +160,55 @@ class BaseUnion(unittest.TestCase):
         self.assertIn("| health-memory | 0 |", md)
 
 
+class EmptyOrSilent(unittest.TestCase):
+    """Anvil's thinking-model failure: empty answers, or > 10 s of invisible tokens where the base had none."""
+
+    def setUp(self):
+        self.base = load("x8b-a0b25465.traces.jsonl")
+        self.cand = copy.deepcopy(load("x8b-577912b6.traces.jsonl"))
+        self.i = next(i for i, t in self.cand.items() if not t["answer"]["declined"])
+
+    @staticmethod
+    def think(t, hidden_ms):
+        t["events"] = [{"tMs": 1000, "type": "token", "text": ""}, {"tMs": 1000 + hidden_ms, "type": "token", "text": "Answer"}]
+        t["timing"]["outputTokens"] = 2
+
+    def test_empty_answer_fails_on_one_run(self):
+        self.cand[self.i]["answer"]["text"] = "  \n"
+        res = G.gate(self.base, self.cand, bench())
+        self.assertEqual(ids(res, "empty-or-silent"), {self.i})
+        self.assertIn("empty text", res["fails"][0]["detail"])
+
+    def test_empty_but_declined_is_fine(self):
+        self.cand[self.i]["answer"].update(text="", declined=True)
+        self.assertEqual(ids(G.gate(self.base, self.cand, bench()), "empty-or-silent"), set())
+
+    def test_silent_gap_single_run(self):
+        self.think(self.cand[self.i], 19_000)
+        res = G.gate(self.base, self.cand, bench())
+        self.assertEqual(ids(res, "empty-or-silent"), {self.i})
+        self.assertIn("hidden thinking 19.0 s", next(f for f in res["fails"] if f["rule"] == "empty-or-silent")["detail"])
+
+    def test_base_already_thinking_is_not_new(self):
+        b = copy.deepcopy(self.base)
+        self.think(b[self.i], 5_000)
+        self.think(self.cand[self.i], 19_000)
+        self.assertEqual(ids(G.gate(b, self.cand, bench()), "empty-or-silent"), set())
+
+    def test_short_gap_is_fine(self):
+        self.think(self.cand[self.i], 9_000)
+        self.assertEqual(ids(G.gate(self.base, self.cand, bench()), "empty-or-silent"), set())
+
+    def test_silent_gap_needs_two_runs_when_several(self):
+        c2 = copy.deepcopy(self.cand)
+        self.think(self.cand[self.i], 19_000)
+        self.assertEqual(ids(G.gate(self.base, self.cand, bench(), more_cands=[c2]), "empty-or-silent"), set())
+        self.think(c2[self.i], 21_000)
+        res = G.gate(self.base, self.cand, bench(), more_cands=[c2])
+        self.assertEqual(ids(res, "empty-or-silent"), {self.i})
+        self.assertIn("confirmed in 2/2 runs", next(f for f in res["fails"] if f["rule"] == "empty-or-silent")["detail"])
+
+
 class NewCwJev(unittest.TestCase):
     """new-cw rule with a stubbed Jev (no network): 'WRONG' in an answer -> p(cw) 0.9, else 0.05."""
 
