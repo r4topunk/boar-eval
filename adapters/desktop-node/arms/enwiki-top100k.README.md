@@ -64,3 +64,7 @@ Applied here (coordinator): key-in-context at `pre` primary (bar (a): ≥ +6 ite
 |---|---|---|
 | iPhone (4 GB iOS, Qwen2.5-1.5B) | `ios-enwiki-s4x` | `ios-main-v5-s4x` (existing) |
 | Android (12 GB, Qwen3-4B-2507) | `and-enwiki-s4x` | `and-main-v5-s4x` (new: kit A + vital5) |
+
+## Results
+
+**v1 FAIL**: exact key-in-context net +3 (bar +6); the gate fails on both profiles. **v2 named-cap FAIL** (a′ lost 6, a″ no Ishiguro, gate). Report: `reports/night-2026-10-01/enwiki-top100k.md`.
