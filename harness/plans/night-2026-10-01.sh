@@ -36,6 +36,7 @@ if temp!="-": c["temperature"]=float(temp)
 print(json.dumps(c))
 PY
     pnpm -s -C packages/protocol exec tsx src/makeRequests.ts --questions "$Q" --config "$PWD/$N/$name.config.json" --run-id "night1001-$name" > "$N/$name.requests.jsonl" 2>>"$N/plan.log"
+    [ "$(wc -l < "$N/$name.requests.jsonl")" -eq 72 ] || { log "FAILED $name: requests file has $(wc -l < "$N/$name.requests.jsonl") lines, expected 72"; continue; }
     log "run $name"
     if adapters/desktop-node/run.sh --commit 0cfd4a77 --arm "$arm" --requests "$N/$name.requests.jsonl" --out "$N/$name.traces.jsonl" >> "$N/plan.log" 2>&1; then log "done $name"; else log "FAILED $name"; fi
   done
