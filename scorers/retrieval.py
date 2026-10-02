@@ -5,6 +5,7 @@
 Items without gold are counted as "no gold" and never scored. The descriptive part (raw/kept/dropped sizes,
 items with shown sources) is reported for every item: it needs no gold.
 Titles match case-insensitively after trimming; a gold entry "Title#Section" also requires the section."""
+import re
 from scorers import stats
 
 DEFAULT_K = 5
@@ -14,9 +15,20 @@ def _norm(s):
     return " ".join(str(s or "").split()).casefold()
 
 
+# Pack titles carry their library as a prefix ("Wikivoyage: Singapore", "ethereum.org: Gas", "Ethereum EIPs/ERCs:
+# EIP-1559"); built-in corpus and Wikipedia titles don't. A bare gold title matches the article in any library; a
+# prefixed gold title ("Wikivoyage: Singapore") requires that library.
+_LIB = re.compile(r"^[^:]{2,40}:\s+")
+
+
+def _bare(t):
+    return _LIB.sub("", str(t or ""), count=1)
+
+
 def _match(gold, ref):
     title, _, section = gold.partition("#")
-    if _norm(title) != _norm(ref.get("title")):
+    ref_title = ref.get("title")
+    if _norm(title) != _norm(ref_title) and (_LIB.match(title) or _norm(title) != _norm(_bare(ref_title))):
         return False
     return not section or _norm(section) == _norm(ref.get("section"))
 
