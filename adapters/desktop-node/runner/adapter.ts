@@ -41,7 +41,7 @@ import {
   type SourceRef,
   type TraceEvent,
 } from "./trace";
-import { applyData, budgetExceeded, newStreamState, parsePsRss, requestFor, rssSampler, serverVersion, sseData } from "./server";
+import { applyData, budgetExceeded, newHiddenState, newStreamState, nodeChatOptions, nodeHidden, parsePsRss, requestFor, rssSampler, serverVersion, sseData } from "./server";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -212,8 +212,9 @@ async function setupAppRetrieval(packFiles: string[]) {
 // ---------------------------------------------------------------- AnswerEngine on node-llama-cpp (exp-06, unchanged sampler)
 interface Generation {
   promptTokens: number; promptMs: number; predictedTokens: number; predictedMs: number; firstTextMs: number; timedOut: boolean; temperature: number;
-  /** server backend only: hidden reasoning (reasoning_content chunks), its first chunk (ms since generate), budget flag, peak RSS. */
-  server?: { startedAt: number; reasoningTokens: number; firstReasoningMs: number | null; visibleText: boolean; budgetExceeded: boolean; peakRssBytes: number | null };
+  /** Hidden reasoning: always on the server backend (reasoning_content chunks + peak RSS); on the node backend only when a
+   *  thought budget was active and thought segments appeared or a positive budget was set. firstReasoningMs: ms since generate. */
+  hidden?: { startedAt: number; reasoningTokens: number; firstReasoningMs: number | null; visibleText: boolean; budgetExceeded: boolean; peakRssBytes: number | null };
 }
 
 async function makeEngine(modelPath: string, fileName: string, seed: number, temp: number | undefined, onGeneration: (g: Generation) => void) {
@@ -223,6 +224,8 @@ async function makeEngine(modelPath: string, fileName: string, seed: number, tem
   const model = await llama.loadModel({ modelPath, gpuLayers: cli.gpu ? "auto" : 0, useMlock: false });
   const loadMs = performance.now() - t0;
   const hasTemplate = model.fileInfo.metadata?.tokenizer?.chat_template != null;
+  // A template with a thinking switch (exp-07 debug).
+  const thinkingTemplate = /enable_thinking/.test(String((model as any).fileInfo?.metadata?.tokenizer?.chat_template ?? ""));
   let abort: AbortController | null = null;
   const engine = {
     loadMs,
@@ -248,6 +251,7 @@ async function makeEngine(modelPath: string, fileName: string, seed: number, tem
                            tokens += t.length;
                          } };
       let text = "";
+      const hiddenSt = newHiddenState();
       try {
         if (hasTemplate && o.messages) {
           const msgs = o.messages as { role: string; content: string }[];
@@ -255,13 +259,14 @@ async function makeEngine(modelPath: string, fileName: string, seed: number, tem
           const user = [...msgs].reverse().find((m) => m.role === "user")!.content;
           const history = msgs.filter((m) => m.role !== "system").slice(0, -1).map((m) =>
             m.role === "user" ? { type: "user" as const, text: m.content } : { type: "model" as const, response: [m.content] });
-          // enableThinking:false -> "discourage" only for a template that has a thinking switch (exp-07 debug).
-          const thinkingTemplate = /enable_thinking/.test(String((model as any).fileInfo?.metadata?.tokenizer?.chat_template ?? ""));
+          // enableThinking:false -> "discourage" only for a template that has a thinking switch (thinkingTemplate above).
           const wrapper = resolveChatWrapper(model, o.enableThinking === false && thinkingTemplate
             ? { customWrapperSettings: { qwen: { thoughts: "discourage" }, jinjaTemplate: { additionalRenderParameters: { enable_thinking: false } } } } as any : {});
           const session = new LlamaChatSession({ contextSequence: seq, systemPrompt: system, ...(wrapper ? { chatWrapper: wrapper } : {}) });
           if (history.length) session.setChatHistory([{ type: "system", text: system }, ...history] as any);
-          text = await session.prompt(user, { ...sampling, onTextChunk: (c: string) => { if (firstText === null && c.trim()) firstText = performance.now(); o.onToken?.(c); } } as any);
+          // The thought budget is what actually stops thinking on 3.21.1 (render params alone do not; see server.ts nodeBudgets).
+          text = await session.prompt(user, nodeChatOptions(o, sampling, hiddenSt, () => performance.now() - start,
+            (c: string) => { if (firstText === null && c.trim()) firstText = performance.now(); o.onToken?.(c); }) as any);
         } else {
           const completion = new LlamaCompletion({ contextSequence: seq });
           text = await completion.generateCompletion(o.prompt ?? "", { ...sampling, customStopTriggers: o.stop ?? ["\nUser:", "\nQuestion:"],
@@ -275,8 +280,10 @@ async function makeEngine(modelPath: string, fileName: string, seed: number, tem
       }
       const end = performance.now();
       const promptMs = (first ?? end) - start;
+      const h = hasTemplate && o.messages ? nodeHidden(o, hiddenSt) : null;
       const g: Generation = { promptTokens, promptMs, predictedTokens: tokens, predictedMs: end - (first ?? end), firstTextMs: (firstText ?? end) - start,
-                              timedOut: abort.signal.aborted, temperature };
+                              timedOut: abort.signal.aborted, temperature,
+                              ...(h ? { hidden: { ...h, startedAt: start, visibleText: firstText !== null, peakRssBytes: null } } : {}) };
       onGeneration(g);
       o.onTimings?.({ promptTokens, promptMs, predictedTokens: tokens, predictedMs: g.predictedMs, cachedTokens: 0 });
       return text;
@@ -391,7 +398,7 @@ async function makeServerEngine(modelPath: string, fileName: string, seed: numbe
         firstTextMs: st.firstTextMs ?? end,
         timedOut: abort.signal.aborted,
         temperature,
-        server: { startedAt: start, reasoningTokens: st.reasoningTokens, firstReasoningMs: st.firstReasoningMs, visibleText: st.firstTextMs !== null,
+        hidden: { startedAt: start, reasoningTokens: st.reasoningTokens, firstReasoningMs: st.firstReasoningMs, visibleText: st.firstTextMs !== null,
                   budgetExceeded: budgetExceeded(st.reasoningTokens, o.thinkingBudget, o.enableThinking), peakRssBytes },
       };
       onGeneration(g);
@@ -462,9 +469,9 @@ async function main() {
     gens.push(g);
     events.push({ tMs: at(), type: "other", kind: "generation", origin: "adapter", promptTokens: g.promptTokens, outputTokens: g.predictedTokens,
                   prefillMs: round1(g.promptMs), decodeMs: round1(g.predictedMs), temperature: g.temperature, timedOut: g.timedOut,
-                  ...(g.server ? { reasoningTokens: g.server.reasoningTokens, firstTextMs: round1(g.firstTextMs),
-                                   firstReasoningMs: g.server.firstReasoningMs === null ? null : round1(g.server.firstReasoningMs),
-                                   thinkingBudgetExceeded: g.server.budgetExceeded } : {}) });
+                  ...(g.hidden ? { reasoningTokens: g.hidden.reasoningTokens, firstTextMs: round1(g.firstTextMs),
+                                   firstReasoningMs: g.hidden.firstReasoningMs === null ? null : round1(g.hidden.firstReasoningMs),
+                                   thinkingBudgetExceeded: g.hidden.budgetExceeded } : {}) });
   });
   const llm = { id: entry.id, label: entry.label, filename: entry.filename, sizeBytes: entry.sizeBytes ?? 0,
                 roles: entry.capabilities?.roles ?? ["fast"], isDefault: true, answerTier: entry.answerTier };
@@ -573,7 +580,7 @@ async function main() {
       },
       config,
       route: { task: taskOf(reasonCodes), tier: res?.tier ?? null, outcome: res?.outcome ?? null, reasonCodes,
-               ...(server ? { thinkingBudgetExceeded: gens.some((g) => g.server?.budgetExceeded) } : {}) },
+               ...(server || gens.some((g) => g.hidden) ? { thinkingBudgetExceeded: gens.some((g) => g.hidden?.budgetExceeded) } : {}) },
       retrieval: { raw, kept, dropped: droppedOf(raw, kept) },
       answer: {
         text: res?.text ?? "",
@@ -591,7 +598,7 @@ async function main() {
         decodeTokPerSec: gen && gen.predictedMs > 0 ? +((gen.predictedTokens - 1) / (gen.predictedMs / 1000)).toFixed(2) : null,
         promptTokens: gen?.promptTokens ?? null,
         outputTokens: gens.reduce((s, g) => s + g.predictedTokens, 0),
-        ...(server ? serverTiming(gens, started) : {}),
+        ...(server || gens.some((g) => g.hidden) ? hiddenTiming(gens, started) : {}),
       },
       resources: server ? { peakRssMb: peakMb(gens), thermal: null, sustainedRatio: null } : null,
       events: capTokenEvents(events, cli.tokenEventsMax),
@@ -611,19 +618,19 @@ async function main() {
 }
 
 const mb = (b: number | null) => (b === null ? null : round1(b / 1024 ** 2));
-const peakMb = (gens: Generation[]) => mb(gens.reduce<number | null>((m, g) => (g.server?.peakRssBytes == null ? m : Math.max(m ?? 0, g.server.peakRssBytes)), null));
+const peakMb = (gens: Generation[]) => mb(gens.reduce<number | null>((m, g) => (g.hidden?.peakRssBytes == null ? m : Math.max(m ?? 0, g.hidden.peakRssBytes)), null));
 
 /**
- * Server backend timing (protocol optional fields): firstVisibleMs = first non-blank visible text since answer() of the
+ * Hidden-reasoning timing (protocol optional fields; server backend, or node with an active thought budget): firstVisibleMs = first non-blank visible text since answer() of the
  * generation that produced the answer text; reasoningMs = its hidden thinking before that text (firstTextMs -
  * firstReasoningMs, 0 without reasoning); reasoningTokens summed over generations.
  */
-function serverTiming(gens: Generation[], answerStart: number) {
-  const g = [...gens].reverse().find((x) => x.server?.visibleText) ?? null;
+function hiddenTiming(gens: Generation[], answerStart: number) {
+  const g = [...gens].reverse().find((x) => x.hidden?.visibleText) ?? null;
   return {
-    firstVisibleMs: g ? round1(g.server!.startedAt - answerStart + g.firstTextMs) : null,
-    reasoningMs: g ? round1(g.server!.firstReasoningMs === null ? 0 : g.firstTextMs - g.server!.firstReasoningMs) : null,
-    reasoningTokens: gens.reduce((s, x) => s + (x.server?.reasoningTokens ?? 0), 0),
+    firstVisibleMs: g ? round1(g.hidden!.startedAt - answerStart + g.firstTextMs) : null,
+    reasoningMs: g ? round1(g.hidden!.firstReasoningMs === null ? 0 : g.firstTextMs - g.hidden!.firstReasoningMs) : null,
+    reasoningTokens: gens.reduce((s, x) => s + (x.hidden?.reasoningTokens ?? 0), 0),
   };
 }
 

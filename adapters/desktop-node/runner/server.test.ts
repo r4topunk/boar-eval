@@ -3,7 +3,11 @@ import {
   applyData,
   budgetExceeded,
   maxTokensFor,
+  newHiddenState,
   newStreamState,
+  nodeBudgets,
+  nodeChatOptions,
+  nodeHidden,
   parsePsRss,
   requestFor,
   rssSampler,
@@ -133,5 +137,69 @@ describe("server version", () => {
     const v = "version: 0.4.1-dev (build 1, commit 4bc272f)\nbuilt with AppleClang 17.0.0.17000319 for Darwin arm64\n";
     expect(serverVersion(v, "b11010")).toBe("b11010 (4bc272f; 0.4.1-dev build 1)");
     expect(serverVersion(v)).toBe("(4bc272f; 0.4.1-dev build 1)");
+  });
+});
+
+describe("node backend thought budget (stubbed LlamaChatSession.prompt)", () => {
+  /** Stub of node-llama-cpp 3.21.1: a thinking model emits up to budgets.thoughtTokens thought tokens (default: all 50),
+   *  then the answer. Render params (enable_thinking) are ignored, as Anvil found on MiniCPM5-1B. */
+  function stubPrompt(thinks: boolean, opts: any) {
+    const want = thinks ? 50 : 0;
+    const allowed = Math.min(want, opts.budgets?.thoughtTokens ?? Infinity);
+    if (thinks) opts.onResponseChunk({ type: "segment", segmentType: "thought", tokens: [], text: "", segmentStartTime: new Date() });
+    for (let i = 0; i < allowed; i++) opts.onResponseChunk({ type: "segment", segmentType: "thought", tokens: [i], text: "t" });
+    if (thinks) opts.onResponseChunk({ type: "segment", segmentType: "thought", tokens: [], text: "", segmentEndTime: new Date() });
+    for (const c of ["Can", "berra"]) {
+      opts.onResponseChunk({ type: undefined, segmentType: undefined, tokens: [1], text: c });
+      opts.onTextChunk(c);
+    }
+    return "Canberra";
+  }
+  const run = (o: any, thinks: boolean) => {
+    const st = newHiddenState();
+    let clock = 0;
+    const shown: string[] = [];
+    const opts = nodeChatOptions(o, { temperature: 0, topK: 40 }, st, () => ++clock, (c) => shown.push(c));
+    const text = stubPrompt(thinks, opts);
+    return { opts, st, text, shown, rec: nodeHidden(o, st) };
+  };
+
+  it("budgets: off -> 0, numeric per-item budget -> it (0 included), none otherwise", () => {
+    expect(nodeBudgets({ enableThinking: false, thinkingBudget: 256 })).toEqual({ thoughtTokens: 0 });
+    expect(nodeBudgets({ thinkingBudget: 256 })).toEqual({ thoughtTokens: 256 });
+    expect(nodeBudgets({ thinkingBudget: 0 })).toEqual({ thoughtTokens: 0 });
+    expect(nodeBudgets({})).toBeUndefined();
+  });
+  it("thinking off: budgets.thoughtTokens 0 reaches prompt(), the stub thinks 0 tokens, record shows no leak", () => {
+    const r = run({ messages: [], enableThinking: false }, true);
+    expect(r.opts).toMatchObject({ temperature: 0, topK: 40, budgets: { thoughtTokens: 0 } });
+    expect(r.shown.join("")).toBe("Canberra");
+    expect(r.st.reasoningTokens).toBe(0);
+    expect(r.rec).toBeNull(); // fully suppressed: nothing hidden to record
+  });
+  it("per-item budget caps hidden tokens; time of first thought recorded; text chunks are not counted", () => {
+    const r = run({ messages: [], thinkingBudget: 16 }, true);
+    expect(r.opts.budgets).toEqual({ thoughtTokens: 16 });
+    expect(r.rec).toMatchObject({ reasoningTokens: 16, budgetExceeded: false });
+    expect(r.rec!.firstReasoningMs).toBe(2);
+  });
+  it("a leak past the limit is flagged (thought tokens > budget)", () => {
+    const st = newHiddenState();
+    const opts = nodeChatOptions({ messages: [], enableThinking: false }, {}, st, () => 1, () => {});
+    opts.onResponseChunk({ type: "segment", segmentType: "thought", tokens: [1, 2, 3] });
+    expect(nodeHidden({ enableThinking: false }, st)).toMatchObject({ reasoningTokens: 3, budgetExceeded: true });
+  });
+  it("non-thinking model with thinking off (Qwen3-4B-Instruct): budgets sent, nothing recorded -> trace shape unchanged", () => {
+    const r = run({ messages: [], enableThinking: false }, false);
+    // its wrapper emits an empty thought segment: still nothing to record
+    r.opts.onResponseChunk({ type: "segment", segmentType: "thought", tokens: [], segmentStartTime: new Date() } as any);
+    expect(nodeHidden({ enableThinking: false }, r.st)).toBeNull();
+    expect(r.opts.budgets).toEqual({ thoughtTokens: 0 });
+    expect(r.rec).toBeNull();
+    expect(nodeHidden({}, newHiddenState())).toBeNull(); // no budget asked: nothing recorded
+    // the engine's fast tier: thinking on with budget 256 for every model; a non-thinker emits 0 thought tokens
+    const fast = run({ messages: [], thinkingBudget: 256 }, false);
+    expect(fast.opts.budgets).toEqual({ thoughtTokens: 256 });
+    expect(fast.rec).toBeNull();
   });
 });

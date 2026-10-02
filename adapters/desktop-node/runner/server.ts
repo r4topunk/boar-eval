@@ -190,3 +190,51 @@ export const parsePsRss = (out: string): number | null => {
   const n = parseInt(out.trim(), 10);
   return Number.isFinite(n) && n > 0 ? n : null;
 };
+
+// ---------------------------------------------------------------- node backend (node-llama-cpp 3.21.1) thinking control
+/**
+ * node-llama-cpp's thought budget for one generate. On 3.21.1, enable_thinking=false through jinja render params does
+ * NOT stop a thinking-capable model (MiniCPM5-1B: empty answers after ~19 s, Anvil); only the prompt option
+ * `budgets.thoughtTokens` does. Off (enableThinking false) -> 0; a numeric per-item budget -> that budget; else none.
+ */
+export function nodeBudgets(o: GenOpts): { thoughtTokens: number } | undefined {
+  if (o.enableThinking === false) return { thoughtTokens: 0 };
+  if (typeof o.thinkingBudget === "number") return { thoughtTokens: o.thinkingBudget };
+  return undefined;
+}
+
+export interface HiddenState { reasoningTokens: number; firstReasoningMs: number | null; sawThought: boolean }
+export const newHiddenState = (): HiddenState => ({ reasoningTokens: 0, firstReasoningMs: null, sawThought: false });
+
+/** One node-llama-cpp onResponseChunk: thought segments are hidden reasoning (main-text chunks are ignored here). */
+export function trackThoughtChunk(st: HiddenState, chunk: { type?: string; segmentType?: string; tokens?: readonly unknown[] }, tMs: number) {
+  if (chunk.type !== "segment" || chunk.segmentType !== "thought") return;
+  st.sawThought = true;
+  const n = chunk.tokens?.length ?? 0;
+  if (n > 0 && st.firstReasoningMs === null) st.firstReasoningMs = tMs;
+  st.reasoningTokens += n;
+}
+
+/**
+ * Node backend: the hidden-reasoning record for a generate, or null when nothing was hidden (no budget asked, or 0 thought
+ * tokens). The engine's fast tier asks every model for thinking (budget 256), so a non-thinking model such as
+ * Qwen3-4B-Instruct-2507 gets budgets.thoughtTokens 256, emits an empty thought segment and 0 thought tokens: nothing
+ * recorded, its traces keep their shape. A fully suppressed thought (budget 0) has no hidden time either. The flag:
+ * thought tokens beyond the enforced limit (0 when off), i.e. the suppression or the cap leaked.
+ */
+export function nodeHidden(o: GenOpts, st: HiddenState) {
+  const b = nodeBudgets(o);
+  if (!b || st.reasoningTokens === 0) return null;
+  return { reasoningTokens: st.reasoningTokens, firstReasoningMs: st.firstReasoningMs, budgetExceeded: st.reasoningTokens > b.thoughtTokens };
+}
+
+/** The LlamaChatSession.prompt options of the node path: sampler + thought budget + hidden-reasoning tracking. */
+export function nodeChatOptions<S extends object>(o: GenOpts, sampling: S, hidden: HiddenState, elapsedMs: () => number, onTextChunk: (c: string) => void) {
+  const budgets = nodeBudgets(o);
+  return {
+    ...sampling,
+    ...(budgets ? { budgets } : {}),
+    onResponseChunk: (c: { type?: string; segmentType?: string; tokens?: readonly unknown[] }) => trackThoughtChunk(hidden, c, elapsedMs()),
+    onTextChunk,
+  };
+}

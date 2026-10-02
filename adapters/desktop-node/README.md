@@ -58,6 +58,8 @@ BOAR_EVAL_RUNNER_DIR=be-srv HEAVY_CLASS=normal adapters/desktop-node/run.sh --co
 - Extra trace fields (optional in the protocol, server backend only): `runtime.backend = "llama-server"`, `versions["llama-server"]`, `timing.firstVisibleMs` (first non-blank visible text since `answer()`), `timing.reasoningMs` (hidden thinking before it, 0 if none), `timing.reasoningTokens`, `route.thinkingBudgetExceeded`, `resources.peakRssMb` (the server's RSS, `ps` every 250 ms during the item's generations; desktop number). The run's idle and peak RSS are in the last log line. Generation events also carry `reasoningTokens`, `firstTextMs` and `firstReasoningMs`.
 - Not comparable across backends at temperature > 0 (sampler chains differ). Hold the backend fixed within a comparison.
 
+Node backend thinking control: on node-llama-cpp 3.21.1, `enable_thinking=false` through jinja render params does not stop a thinking model. So the chat path also passes `budgets: { thoughtTokens }`: 0 when the engine turns thinking off, the item's `thinkingBudget` when it sets one (`server.ts` `nodeBudgets`). Thought segments (`onResponseChunk`) are counted. When any appear, the trace gets the same hidden-reasoning fields as the server backend, with `thinkingBudgetExceeded` = thought tokens > the enforced limit. With none, the trace is unchanged.
+
 ## Limits (same as exp-06 §4)
 
 node-llama-cpp sampler/chat template instead of llama.rn; no KV-prefix reuse; multipass (`alwaysComplete`) not wired; RAM simulated only for the engine's decisions; places only via `--places`; `item.lang` is not used (the engine detects the language from the question); the bundled "essential" corpus is always installed (`--corpus`).
