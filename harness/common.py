@@ -60,3 +60,20 @@ def write_out(md, out):
 
 __all__ = ["REPO", "route_codes", "titles", "run_label", "fmt", "fmt_ms", "ci", "cell", "short", "write_out",
            "codes", "declined", "errored", "shown"]
+
+
+def pair_scores(judge_result):
+    """Bridge judge result -> {item: (boarMean, refMean)} (both A/B orders combined)."""
+    return {p["queryId"]: (p["boarMean"], p["refMean"]) for p in judge_result["pairs"]}
+
+
+def mde_text(m):
+    return (f"MDE (80% power, α 0.05) for an arm comparison at {m['k_a']}"
+            + (f" vs {m['k_b']}" if m["k_b"] != m["k_a"] else "") + f" run(s)/arm × {m['n_items']} items: **Δratio {m['mde']:.3f}** "
+            f"(SE {m['se']:.3f}; σ²_run {m['var_run']:.3f}, {m['source']}; mean ref score {m['ref_mean']:.2f})")
+
+
+def mde_table(m):
+    t = m["table"]
+    return ["| runs/arm | 60 items | 120 items |", "|---|---|---|"] + [
+        f"| {k} | {t[f'{k}x60']:.3f} | {t[f'{k}x120']:.3f} |" for k in (1, 2, 3, 5)]

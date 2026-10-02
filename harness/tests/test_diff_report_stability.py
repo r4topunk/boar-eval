@@ -105,3 +105,48 @@ class Report(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+@unittest.skipUnless(HAS_NODE, "node")
+class RunBudget(unittest.TestCase):
+    """Multi-run CLI paths (two-level bootstrap + MDE) on the iPhone run 2/3 fixtures."""
+
+    def test_diff_runs_cli(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "d.md"
+            D.main(["--runs-a", str(fx(f"{RUN2}.traces.jsonl")), str(fx(f"{RUN3}.traces.jsonl")),
+                    "--judgments-a", str(fx(f"{RUN2}.judgments.jsonl")), str(fx(f"{RUN3}.judgments.jsonl")),
+                    "--runs-b", str(fx(f"{RUN3}.traces.jsonl")), "--judgments-b", str(fx(f"{RUN3}.judgments.jsonl")),
+                    "--bench", str(BENCH_V0), "--out", str(out)])
+            md = out.read_text()
+        self.assertIn("2 run(s) A × 1 run(s) B", md)
+        self.assertIn("paired two-level bootstrap", md)
+        self.assertIn("inside the noise at this budget", md)
+        self.assertIn("estimated from 52 items judged in ≥ 2 runs", md)
+
+    def test_diff_judgments_count_must_match(self):
+        with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            D.main(["--runs-a", str(fx(f"{RUN2}.traces.jsonl")), str(fx(f"{RUN3}.traces.jsonl")), "--judgments-a", str(fx(f"{RUN2}.judgments.jsonl")),
+                    "--runs-b", str(fx(f"{RUN3}.traces.jsonl")), "--judgments-b", str(fx(f"{RUN3}.judgments.jsonl"))])
+
+    def test_stability_split_proxy_and_direct(self):
+        ids = bench().ids
+        js = [judge_pairs(fx(f"{n}.judgments.jsonl"), ids) for n in (RUN2, RUN3)]
+        runs = [load(f"{RUN2}.traces.jsonl"), load(f"{RUN3}.traces.jsonl")]
+        res = St.agreement(runs, js)
+        B = res["judge"]["run_budget"]
+        self.assertEqual(B["two_level"]["runs"], 2)
+        self.assertNotIn("rejudge", B["split"])
+        self.assertIn("No direct split", St.render(res, ["a", "b"], runs))
+        # the same judgments given as a "second pass" of run 1: direct judge variance 0
+        res = St.agreement(runs, js, rejudge={0: js[0]})
+        self.assertEqual(res["judge"]["run_budget"]["split"]["rejudge"]["judge_var"], 0)
+
+    def test_report_two_level_row(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "r.md"
+            R.main([str(fx(f"{RUN2}.traces.jsonl")), "--judgments", str(fx(f"{RUN2}.judgments.jsonl")), "--repeat", str(fx(f"{RUN3}.traces.jsonl")),
+                    "--repeat-judgments", str(fx(f"{RUN3}.judgments.jsonl")), "--bench", str(BENCH_V0), "--out", str(out)])
+            md = out.read_text()
+        self.assertIn("| Quality, two-level (2 run(s) × 52 items) |", md)
+        self.assertIn("MDE (80% power, α 0.05) for an arm comparison at 2 run(s)/arm × 52 items", md)

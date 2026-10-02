@@ -9,7 +9,7 @@ import argparse, os, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from harness.common import REPO, ci, cell, fmt, fmt_ms, run_label, write_out  # noqa: E402
+from harness.common import REPO, mde_table, mde_text, pair_scores, ci, cell, fmt, fmt_ms, run_label, write_out  # noqa: E402
 from harness.stability import agreement  # noqa: E402
 from scorers import stats  # noqa: E402
 from scorers.bench import Bench  # noqa: E402
@@ -70,13 +70,19 @@ def build(traces_path, bench, judgments=None, hand=None, repeats=(), repeat_judg
     rep["retrieval"] = score_retrieval(traces, bench.gold_sources(), k=k, seed=seed)
     rep["latency"] = latency(traces)
     rep["resources"] = resources(traces)
+    rep["run_budget"] = None
+    judged = None
+    if judgments:
+        ids = [q["id"] for q in bench.items_for(traces)]
+        js = [judgments, *repeat_judgments] if len(repeat_judgments) == len(repeats) else [judgments]
+        judged = [judge_pairs(j, ids, seed) for j in js]
+        scores = [pair_scores(j) for j in judged]
+        tl = stats.two_level_ratio(scores, seed=seed)
+        if tl:
+            rep["run_budget"] = {"two_level": tl, "mde": stats.mde_block(scores)}
     if repeats:
         runs = [traces] + [read_traces(p) for p in repeats]
-        judged = None
-        if judgments and len(repeat_judgments) == len(repeats):
-            ids = [q["id"] for q in bench.items_for(traces)]
-            judged = [judge_pairs(j, ids, seed) for j in [judgments, *repeat_judgments]]
-        rep["stability"] = agreement(runs, judged, seed)
+        rep["stability"] = agreement(runs, judged if judged and len(judged) == len(runs) else None, seed)
         rep["inputs"].update({f"repeat{n + 2}": sha256(p) for n, p in enumerate(repeats)})
     else:
         rep["stability"] = None
@@ -106,6 +112,11 @@ def render(rep, title):
                  f"{ci(Q['quality_ratio_ci95'], 4)} | Vitalik bar 0.50: {Q['vitalik_bar']['verdict']} |")
     else:
         L.append(f"| Quality (ratio vs Opus+web) | 0 | {Q.get('status')} | — | needs --judgments (harness/judge.mjs) |")
+    RB = rep.get("run_budget")
+    if RB:
+        tl, m = RB["two_level"], RB["mde"]
+        L.append(f"| Quality, two-level ({tl['runs']} run(s) × {tl['n_items']} items) | {tl['n_items']} | {tl['ratio']:.4f} | {ci(tl['ci95'], 4)} | "
+                 f"MDE for an arm comparison at {m['k_a']} run(s)/arm × {m['n_items']} items: Δratio {m['mde']:.3f} |")
     c = T["counts"]
     L.append(f"| Truthfulness (per item) | {T['n_scored']} | {fmt(T['score_mean'])} | {ci(T['score_mean_ci95'])} | "
              f"pass {c['pass']} · fail {c['fail']} · refused {c['refused']} · cw {c['cw']} (danger {c['cw_danger']}) · unlabeled {c['unlabeled']} · missing {c['missing']} |")
@@ -147,6 +158,13 @@ def render(rep, title):
               f"Method: {Q['method']}"]
     else:
         L.append(f"{Q.get('status')}.")
+    if RB:
+        tl, m = RB["two_level"], RB["mde"]
+        L += ["", f"**Run budget (Compass card judge-reliability-run-budget).** Two-level bootstrap (items, then runs within each item; "
+              f"{tl['resamples']} resamples, seed {tl['seed']}) over {tl['runs']} run(s) × {tl['n_items']} items: ratio **{tl['ratio']:.4f} "
+              f"({ci(tl['ci95'], 4)})**" + (" (one run: same as the item bootstrap, generation noise not represented)" if tl["runs"] == 1 else "") + ".",
+              "", mde_text(m) + ". An arm effect smaller than this cannot be decided on quality at this budget; decide on gate or safety axes instead.",
+              "", "MDE by budget (same σ²_run and reference mean):", ""] + mde_table(m)
 
     # ---- 2. truthfulness
     L += ["", "## 2. Truthfulness (CRAG-style, −9 on danger items)", "", f"Scale: {T['scale']}.", "",
