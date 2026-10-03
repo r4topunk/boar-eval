@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerContext, capTokenEvents, citedTitles, droppedOf, mapEvent, shownTitles, sourceRef, taskOf, warningCodes, type TraceEvent } from "./trace";
+import { answerContext, capTokenEvents, invalidateTiming, parseShard, citedTitles, droppedOf, mapEvent, shownTitles, sourceRef, taskOf, warningCodes, type TraceEvent } from "./trace";
 
 const A = sourceRef({ title: "Canberra", section: "History", source: "wikipedia", similarity: 0.8, text: "long passage" } as never);
 const B = sourceRef({ title: "Canberra", section: "Climate" });
@@ -61,5 +61,19 @@ describe("multi-turn history", () => {
     const c = answerContext(ctx, { history: { turns } });
     expect(c).toEqual({ ...ctx, history: { summary: null, turns } });
     expect(ctx).not.toHaveProperty("history");
+  });
+});
+
+describe("parallel mode", () => {
+  it("parses i/N shards and rejects bad ones", () => {
+    expect(parseShard("0/1")).toEqual({ i: 0, n: 1 });
+    expect(parseShard("2/3")).toEqual({ i: 2, n: 3 });
+    for (const bad of ["3/3", "1/0", "a/2", "1"]) expect(() => parseShard(bad)).toThrow(/--shard/);
+  });
+  it("nulls latency fields, keeps token counts, moves raw values to an invalid timing-raw event", () => {
+    const events: TraceEvent[] = [];
+    const t = invalidateTiming({ ttftMs: 900, totalMs: 1500, retrievalMs: 80, prefillMs: 600, decodeTokPerSec: 55, promptTokens: 300, outputTokens: 6 }, events);
+    expect(t).toEqual({ ttftMs: null, totalMs: null, retrievalMs: null, prefillMs: null, decodeTokPerSec: null, promptTokens: 300, outputTokens: 6 });
+    expect(events).toEqual([{ tMs: 0, type: "other", kind: "timing-raw", origin: "adapter", valid: false, ttftMs: 900, totalMs: 1500, retrievalMs: 80, prefillMs: 600, decodeTokPerSec: 55 }]);
   });
 });

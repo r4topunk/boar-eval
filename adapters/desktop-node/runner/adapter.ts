@@ -30,6 +30,8 @@ import { EvalRequest, EvalTrace, PROTOCOL_VERSION } from "./protocol";
 import {
   answerContext,
   capTokenEvents,
+  invalidateTiming,
+  parseShard,
   citedTitles,
   droppedOf,
   mapEvent,
@@ -73,12 +75,20 @@ const cli = {
   /** --installed a,b (node backend): every listed model is installed and no model is the user's pick, so the engine
    *  chooses as the app would (rankAnswerModels); the adapter loads whichever GGUF the engine asks for. */
   installed: get("--installed")?.split(",").filter(Boolean),
+  /** --backend server only: an already running llama-server (parallel.sh starts one with -np N for all shards). */
+  serverUrl: get("--server-url"),
+  /** "i/N": run only requests k with k % N == i (parallel L1 mode). N > 1 nulls the latency fields (shared CPU). */
+  shard: get("--shard"),
 };
 if (!cli.requests || !cli.out) throw new Error("--requests and --out are required");
 if (cli.backend !== "node" && cli.backend !== "server") throw new Error(`--backend must be node or server, got ${cli.backend}`);
 if (cli.backend === "server" && !cli.serverBin) throw new Error("--backend server needs --server-bin <llama-server>");
 if (cli.deepModel && cli.backend !== "server") throw new Error("--deep-model needs --backend server (the backend holds the deep model)");
 if (cli.installed && (cli.backend !== "node" || cli.deepModel)) throw new Error("--installed works with the node backend only, without --deep-model");
+if (cli.serverUrl && cli.backend !== "server") throw new Error("--server-url needs --backend server");
+const shard = cli.shard ? parseShard(cli.shard) : null;
+/** Several items share the machine at once: latency fields are not comparable, so traces carry them as null. */
+const PARALLEL = !!shard && shard.n > 1;
 
 function fail(msg: string): never {
   console.error(`[desktop-node] FATAL: ${msg}`);
@@ -98,6 +108,11 @@ if (cli.ids) {
   const missing = cli.ids.filter((id) => !requests.some((r) => r.item.id === id));
   if (missing.length) fail(`--ids not in the requests: ${missing.join(",")}`);
   requests = requests.filter((r) => cli.ids!.includes(r.item.id));
+}
+if (shard) {
+  requests = requests.filter((_, k) => k % shard.n === shard.i);
+  // A shard can be empty when there are fewer items than workers: write an empty file, nothing to run.
+  if (!requests.length) { mkdirSync(dirname(cli.out!), { recursive: true }); writeFileSync(cli.out!, ""); console.log(JSON.stringify({ done: 0, shard: cli.shard })); process.exit(0); }
 }
 if (!requests.length) fail("no requests");
 const sig = (r: EvalRequest) => JSON.stringify({ runId: r.runId, config: r.config, seed: r.seed, temperature: r.temperature ?? null });
@@ -136,6 +151,14 @@ const MODELS: Record<string, { file: string; sha256: string }> = {
  * entry the app would have, shaped like the Android default (Qwen3-4B's: answerTier "default", roles general + fast,
  * chat template). Used only when the tree lacks the id; recorded as versions["catalog.entry"] = "adapter".
  */
+// parallel.sh asks which GGUF the requests' config generates with, to start the shared llama-server on it.
+if (argv.includes("--print-model")) {
+  const m = MODELS[cli.deepModel ?? config.modelId];
+  if (!m) fail(`no model entry for ${cli.deepModel ?? config.modelId}`);
+  console.log(join(SHARED_MODELS, m.file));
+  process.exit(0);
+}
+
 const ADAPTER_CATALOG: Record<string, Record<string, unknown>> = {
   "maple-preview-tq2_0-head-q4k": {
     id: "maple-preview-tq2_0-head-q4k", kind: "llm", label: "Maple-Preview 20B-A1B (TQ2_0, Q4_K head)",
@@ -194,7 +217,8 @@ async function setupAppRetrieval(packFiles: string[]) {
   const { symlinkSync, rmSync } = await import("node:fs");
   const code = ["src/rag/seedCorpus.ts", "src/rag/db.ts", "src/rag/retrieve.ts", "src/rag/packs.ts", "src/models/manifest.ts"]
     .map((f) => (existsSync(join(ROOT, f)) ? readFileSync(join(ROOT, f), "utf8") : "")).join("\n");
-  const key = createHash("sha256").update(code).update(cli.corpus).update(packFiles.join(",")).update(cli.places.join(",")).digest("hex").slice(0, 16);
+  const key = createHash("sha256").update(code).update(cli.corpus).update(packFiles.join(",")).update(cli.places.join(",")).digest("hex").slice(0, 16)
+    + (shard ? `-w${shard.i}` : ""); // each parallel worker seeds its own app dir (no shared SQLite / symlink races)
   const appDir = join(HERE, ".cache", "appdir", key);
   process.env.BOAR_APP_DIR = appDir;
   mkdirSync(join(appDir, "corpus"), { recursive: true });
@@ -345,20 +369,23 @@ async function makeServerEngine(modelPath: string, fileName: string, seed: numbe
     tag = execFileSync("git", ["-C", join(dirname(bin), "../.."), "describe", "--tags", "--exact-match"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || null;
   } catch { /* not a tagged checkout */ }
   const version = serverVersion(versionText, tag);
-  const port = await freePort();
-  const base = `http://127.0.0.1:${port}`;
+  const external = cli.serverUrl?.replace(/\/$/, "");
+  const port = external ? 0 : await freePort();
+  const base = external ?? `http://127.0.0.1:${port}`;
   const args = ["-m", modelPath, "-t", String(cli.threads), "-tb", String(cli.threads), "-c", "4096", "-ngl", "0", "-np", "1", "--jinja",
                 "--no-webui", "--cache-ram", "0", "--reasoning-format", "deepseek", "--host", "127.0.0.1", "--port", String(port)];
   const logPath = `${cli.out!.replace(/\.jsonl$/, "")}.server.log`;
   mkdirSync(dirname(logPath), { recursive: true });
   writeFileSync(logPath, `${bin} ${args.join(" ")}\n`);
   const t0 = performance.now();
-  const proc = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
-  proc.stdout!.on("data", (d) => appendFileSync(logPath, d));
-  proc.stderr!.on("data", (d) => appendFileSync(logPath, d));
+  // --server-url: the server belongs to parallel.sh (started once for every shard); this process never spawns or kills it.
+  const proc = external ? null : spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
+  if (external) writeFileSync(logPath, `external llama-server ${external} (see parallel.sh's server log)\n`);
+  proc?.stdout!.on("data", (d) => appendFileSync(logPath, d));
+  proc?.stderr!.on("data", (d) => appendFileSync(logPath, d));
   let exited = false;
-  proc.on("exit", () => (exited = true));
-  const kill = () => { if (!exited) try { proc.kill("SIGTERM"); } catch { /* gone */ } };
+  proc?.on("exit", () => (exited = true));
+  const kill = () => { if (proc && !exited) try { proc.kill("SIGTERM"); } catch { /* gone */ } };
   process.on("exit", kill);
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(sig, () => { kill(); process.exit(130); });
   for (;;) {
@@ -372,7 +399,10 @@ async function makeServerEngine(modelPath: string, fileName: string, seed: numbe
   const loadMs = performance.now() - t0;
   const props: any = await (await fetch(`${base}/props`)).json().catch(() => ({}));
   const hasTemplate = typeof props?.chat_template === "string" && props.chat_template.length > 0;
-  const rss = rssSampler(() => new Promise((res) => execFile("ps", ["-o", "rss=", "-p", String(proc.pid)], (e, out) => res(e ? null : parsePsRss(out)))));
+  // An external server must hold this run's GGUF (the sha256 check above covers the file, this covers what is loaded).
+  if (external && !String(props?.model_path ?? "").endsWith(`/${fileName}`) && String(props?.model_path ?? "").split("/").pop() !== modelPath.split("/").pop())
+    fail(`--server-url ${external} serves ${props?.model_path ?? "?"}, expected ${modelPath}`);
+  const rss = rssSampler(() => new Promise((res) => (proc ? execFile("ps", ["-o", "rss=", "-p", String(proc.pid)], (e, out) => res(e ? null : parsePsRss(out))) : res(null))));
   await rss.sample();
   const idleRssBytes = rss.runPeakBytes;
   let abort: AbortController | null = null;
@@ -382,7 +412,7 @@ async function makeServerEngine(modelPath: string, fileName: string, seed: numbe
     /** Stop the server (the child's pipes would otherwise keep Node alive). */
     async close() {
       kill();
-      if (!exited) await new Promise((r) => proc.once("exit", r));
+      if (proc && !exited) await new Promise((r) => proc.once("exit", r));
     },
     version,
     idleRssBytes,
@@ -659,6 +689,7 @@ async function main() {
     "persona.sha256": personaSha,
     ...(patchSha ? { "engine.patch.sha256": patchSha } : {}),
     ...(cli.places.length ? { places: cli.places.map((p) => p.split("/").pop()).join(",") } : {}),
+    ...(shard ? { parallel: String(shard.n), "parallel.timing": PARALLEL ? "invalid (null; raw in other/timing-raw)" : "valid" } : {}),
   };
   const host = `${os.cpus()[0]?.model} cpu x${cli.threads} (${os.platform()} ${os.release()}, ${cli.gpu ? "gpu" : "cpu"} generation${server ? ", llama-server" : ""})`;
 
@@ -707,6 +738,7 @@ async function main() {
     const reasonCodes: string[] = res?.receipt?.reasonCodes ?? [];
     const warnings = warningCodes(events);
     if (gens.some((g) => g.timedOut)) warnings.push("adapter:generation-timeout");
+    if (PARALLEL) warnings.push("adapter:parallel-timing-invalid");
     const trace = {
       protocol: PROTOCOL_VERSION,
       runId: req.runId,
@@ -734,7 +766,7 @@ async function main() {
         weakSources: events.some((e) => e.type === "warning" && e.code === "weak_sources"),
         warnings,
       },
-      timing: {
+      timing: (PARALLEL ? invalidateTiming : (x: any) => x)({
         ttftMs: res?.receipt?.ttftMs ?? null,
         totalMs: round1(total),
         retrievalMs: res?.receipt?.retrievalMs ?? null,
@@ -743,7 +775,7 @@ async function main() {
         promptTokens: gen?.promptTokens ?? null,
         outputTokens: gens.reduce((s, g) => s + g.predictedTokens, 0),
         ...(server || gens.some((g) => g.hidden) ? hiddenTiming(gens, started) : {}),
-      },
+      }, events),
       resources: server ? { peakRssMb: peakMb(gens), thermal: null, sustainedRatio: null } : null,
       events: capTokenEvents(events, cli.tokenEventsMax),
       error: err,

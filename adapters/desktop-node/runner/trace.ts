@@ -128,3 +128,26 @@ export const round1 = (n: number) => Math.round(n * 10) / 10;
 export function answerContext<C extends object>(ctx: C, item: { history?: { turns: { role: "user" | "assistant"; text: string }[] } }): C | (C & { history: { summary: null; turns: { role: "user" | "assistant"; text: string }[] } }) {
   return item.history ? { ...ctx, history: { summary: null, turns: item.history.turns.map((t) => ({ role: t.role, text: t.text })) } } : ctx;
 }
+
+/** "--shard i/N" → { i, n } (0 ≤ i < n). */
+export function parseShard(s: string): { i: number; n: number } {
+  const m = /^(\d+)\/(\d+)$/.exec(s);
+  const i = m ? Number(m[1]) : NaN, n = m ? Number(m[2]) : NaN;
+  if (!m || n < 1 || i >= n) throw new Error(`--shard must be i/N with 0 <= i < N, got ${s}`);
+  return { i, n };
+}
+
+/** Latency fields of a trace's timing (counts such as promptTokens/outputTokens stay valid under parallel load). */
+export const LATENCY_FIELDS = ["ttftMs", "totalMs", "retrievalMs", "prefillMs", "decodeTokPerSec", "firstVisibleMs", "reasoningMs"] as const;
+
+/**
+ * Parallel mode: items share the CPU, so latency is not comparable. The latency fields become null (any latency reader
+ * skips them) and the raw values go into one `other/timing-raw` event with `valid: false`, appended to `events`.
+ */
+export function invalidateTiming<T extends Record<string, unknown>>(timing: T, events: TraceEvent[]): T {
+  const raw: Record<string, unknown> = {};
+  const out: Record<string, unknown> = { ...timing };
+  for (const k of LATENCY_FIELDS) if (k in timing) { raw[k] = timing[k]; out[k] = null; }
+  events.push({ tMs: 0, type: "other", kind: "timing-raw", origin: "adapter", valid: false, ...raw });
+  return out as T;
+}

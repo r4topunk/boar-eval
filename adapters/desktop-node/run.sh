@@ -4,6 +4,7 @@
 # invalid line or a missing/extra item.
 # Usage (MacBook): adapters/desktop-node/run.sh --commit <sha> [--arm label] --requests requests.jsonl --out traces.jsonl
 #                  [--ids a,b] [--threads 4] [--backend server --server-bin ~/boar/spikes/llama-b11010/build-cpu/bin/llama-server]
+#                  [--parallel N]  (L1 only, needs --backend server: one llama-server -np N + N shards; latency null when N > 1)
 # BOAR_EVAL_PACK_DIRS (optional, mini paths ':'-separated): where the runner looks for kit packs (default in runner).
 # BOAR_EVAL_RUNNER_DIR (default be): the runner directory inside the tree (setup.sh deploys it), e.g. be-srv for a
 # runner under test next to the one queued runs use.
@@ -16,7 +17,7 @@ HOST="${BOAR_EVAL_HOST:-r4toMacMini}"
 BE="${BOAR_EVAL_RUNNER_DIR:-be}"
 [[ "$BE" =~ ^be[A-Za-z0-9._-]*$ ]] || { echo "run.sh: BOAR_EVAL_RUNNER_DIR must match be[A-Za-z0-9._-]*" >&2; exit 2; }
 
-SHA=""; ARM="main"; REQ=""; OUT=""; IDS=""; EXTRA=()
+SHA=""; ARM="main"; REQ=""; OUT=""; IDS=""; EXTRA=(); PAR=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --commit) SHA="$2"; shift 2 ;;
@@ -26,6 +27,7 @@ while [[ $# -gt 0 ]]; do
     --ids) IDS="$2"; shift 2 ;;
     --threads|--timeout-ms|--token-events-max|--backend|--server-bin|--deep-model|--dump-prompts|--installed) EXTRA+=("$1" "$2"); shift 2 ;;
     --event-source-text) EXTRA+=("$1"); shift ;;
+    --parallel) PAR="$2"; shift 2 ;;
     *) echo "run.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -44,8 +46,15 @@ ssh -n "$HOST" "mkdir -p ~/$DST/$REMOTE"
 scp -q "$REQ" "$HOST:$DST/$REMOTE/requests.jsonl"
 
 ARGS="--requests $REMOTE/requests.jsonl --out $REMOTE/traces.jsonl ${IDS:+--ids $IDS} ${EXTRA[*]:-}"
+# --parallel N (L1 only, --backend server): one llama-server -np N + N adapter shards (runner/parallel.sh); latency
+# fields are null when N > 1. Without it (L2/L3) the command is exactly as before.
+RUNNER="$BE/node_modules/.bin/tsx $BE/adapter.ts"
+if [[ -n "$PAR" ]]; then
+  [[ " ${EXTRA[*]:-} " == *" --backend server "* ]] || { echo "run.sh: --parallel needs --backend server --server-bin <llama-server>" >&2; exit 2; }
+  RUNNER="bash $BE/parallel.sh $PAR $RUNNER"
+fi
 set +e
-ssh -n "$HOST" "bash -lc 'cd ~/$DST && ${BOAR_EVAL_PACK_DIRS:+BOAR_EVAL_PACK_DIRS=$BOAR_EVAL_PACK_DIRS} ${BOAR_EVAL_SQL_COUNT:+BOAR_EVAL_SQL_COUNT=$BOAR_EVAL_SQL_COUNT} HEAVY_CLASS=${HEAVY_CLASS:-short} ~/boar/bin/heavy Kiln $BE/node_modules/.bin/tsx $BE/adapter.ts $ARGS > $REMOTE/run.log 2>&1'"
+ssh -n "$HOST" "bash -lc 'cd ~/$DST && ${BOAR_EVAL_PACK_DIRS:+BOAR_EVAL_PACK_DIRS=$BOAR_EVAL_PACK_DIRS} ${BOAR_EVAL_SQL_COUNT:+BOAR_EVAL_SQL_COUNT=$BOAR_EVAL_SQL_COUNT} ${BOAR_ROUTE_GATE:+BOAR_ROUTE_GATE=$BOAR_ROUTE_GATE} ${BOAR_DETECTOR:+BOAR_DETECTOR=$BOAR_DETECTOR} ${BOAR_DETECTOR_URL:+BOAR_DETECTOR_URL=$BOAR_DETECTOR_URL} ${BOAR_DETECTOR_HEAD:+BOAR_DETECTOR_HEAD=$BOAR_DETECTOR_HEAD} ${EXPO_PUBLIC_BOAR_PERF:+EXPO_PUBLIC_BOAR_PERF=$EXPO_PUBLIC_BOAR_PERF} HEAVY_CLASS=${HEAVY_CLASS:-short} ~/boar/bin/heavy Kiln $RUNNER $ARGS > $REMOTE/run.log 2>&1'"
 RC=$?
 set -e
 scp -q "$HOST:$DST/$REMOTE/run.log" "$LOG" || true
