@@ -51,6 +51,24 @@ describe("makeRequests", () => {
     expect(() => makeRequests('{"id":"x","question":"a"}\n{"id":"x","question":"b"}', cfg, { runId: "r" })).toThrow(/duplicate id x/);
     expect(() => makeRequests("", cfg, { runId: "r" })).toThrow(/no questions/);
   });
+  it("splits a multi-turn item: last user turn = question, earlier turns = history (chat-slice format)", () => {
+    const q = [
+      JSON.stringify({ id: "m1", lang: "pt", kind: "followup", expected_search: "yes", turns: [
+        { role: "user", text: "o que é a dengue?" }, { role: "assistant", text: "Uma doença viral [1]." }, { role: "user", text: "e como previne?" }] }),
+      JSON.stringify({ id: "m2", lang: "es", turns: [{ role: "user", text: "hola" }] }),
+    ].join("\n");
+    const [m1, m2] = makeRequests(q, cfg, { runId: "r" });
+    expect(m1.item).toEqual({ id: "m1", question: "e como previne?", lang: "pt", history: { turns: [
+      { role: "user", text: "o que é a dengue?" }, { role: "assistant", text: "Uma doença viral [1]." }] } });
+    // One turn = a plain single-turn item: no history key at all.
+    expect(m2.item).toEqual({ id: "m2", question: "hola", lang: "es" });
+    for (const x of [m1, m2]) expect(EvalRequest.parse(x)).toEqual(x);
+  });
+  it("rejects a turns list that does not end on the user, or a question given twice", () => {
+    expect(() => makeRequests(JSON.stringify({ id: "x", turns: [{ role: "user", text: "a" }, { role: "assistant", text: "b" }] }), cfg, { runId: "r" })).toThrow(/last turn/);
+    expect(() => makeRequests(JSON.stringify({ id: "x", question: "a", turns: [{ role: "user", text: "a" }] }), cfg, { runId: "r" })).toThrow(/not both/);
+    expect(() => makeRequests(JSON.stringify({ id: "x", turns: [{ role: "system", text: "s" }, { role: "user", text: "a" }] }), cfg, { runId: "r" })).toThrow(/history/);
+  });
   it("CLI writes jsonl", () => {
     const d = mkdtempSync(join(tmpdir(), "mkreq-"));
     writeFileSync(join(d, "q.jsonl"), questions);

@@ -6,7 +6,7 @@
 # (src/eval/deviceEvalRequest.ts). The app must be a DEBUG build, open on the chat, with JS served by Metro in
 # DEV mode (`npx expo start --localhost`): on main, src/ui-android/ChatScreen.tsx only polls when __DEV__ is true.
 #
-#   devices/android-run.sh REQUEST.json REP [--tag ARM] [--serial S] [--package team.sopa.aoair] [--out DIR] [--timeout-min 240]
+#   devices/android-run.sh REQUEST.json REP [--tag ARM] [--serial S] [--package team.sopa.aoair] [--out DIR] [--timeout-min 240] [--pickup-min 5]
 #   devices/android-run.sh REQUEST.json REP --pull-only     # re-pull rows of a run that finished (or was resumed)
 #   devices/android-run.sh REQUEST.json REP --dry-run       # print the adb commands, touch nothing
 #
@@ -16,11 +16,12 @@
 # Output: OUT/<requestId>/{rows.jsonl,status.json,device.txt,kit.txt,battery-before.txt,battery-after.txt,request.json}
 set -euo pipefail
 REQ=${1:?request file}; REP=${2:?rep number}; shift 2
-PKG=team.sopa.aoair; SERIAL=; OUT=eval-results/boar-eval; TIMEOUT_MIN=240; DRY=0; PULL_ONLY=0; TAG=
+PKG=team.sopa.aoair; SERIAL=; OUT=eval-results/boar-eval; TIMEOUT_MIN=240; DRY=0; PULL_ONLY=0; TAG=; PICKUP_MIN=5
 while [ $# -gt 0 ]; do
   case "$1" in
     --serial) SERIAL=$2; shift 2 ;;
     --tag) TAG=$2; shift 2 ;;
+    --pickup-min) PICKUP_MIN=$2; shift 2 ;;
     --package) PKG=$2; shift 2 ;;
     --out) OUT=$2; shift 2 ;;
     --timeout-min) TIMEOUT_MIN=$2; shift 2 ;;
@@ -100,7 +101,7 @@ process.stdout.write([s.state, `${s.completed ?? 0}/${s.total ?? "?"}`, s.curren
   case "$LINE" in
     done*) break ;;
     failed*) echo "✗ the app reported: $LINE" >&2; exit 1 ;;
-    waiting*) [ $EL -gt 300 ] && { echo "✗ not picked up in 5 min: is BOAR open on the chat, a debug build, JS from Metro in dev mode (not --no-dev)?" >&2; exit 1; } ;;
+    waiting*) [ $EL -gt $((PICKUP_MIN * 60)) ] && { echo "✗ not picked up in $PICKUP_MIN min: is BOAR open on the chat, a debug build, JS from Metro in dev mode (not --no-dev)?" >&2; exit 1; } ;;
   esac
   [ $EL -gt $((TIMEOUT_MIN * 60)) ] && { echo "✗ timed out after $TIMEOUT_MIN min; the run may still be going: re-run with --pull-only later" >&2; exit 1; }
 done

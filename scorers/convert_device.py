@@ -88,6 +88,8 @@ def events_of_row(r):
     ev = []
     rec = r.get("receipt") or {}
     extra = {k: rec[k] for k in ("loadMs", "cachedTokens", "verification", "modelLabel") if rec.get(k) is not None}
+    if rec.get("modelId") or r.get("modelId"):
+        extra["answeredBy"] = rec.get("modelId") or r.get("modelId")
     if r.get("modelLoadMs") is not None and "loadMs" not in extra:
         extra["loadMs"] = r["modelLoadMs"]
     if extra:
@@ -109,8 +111,10 @@ def to_trace(r, run_id, commit, host, platform, ram_gb, arm=None, build=None):
     adapter = ADAPTER[platform]
     t = from_device(r, run_id, arm, commit, host, platform, ram_gb, adapter)
     model = r.get("modelId") or (r.get("receipt") or {}).get("modelId") or config_model(r.get("configId")) or "unknown"
-    if model == "extractive":  # instant tier: the receipt names no LLM; the config's model is the system under test
-        model = config_model(r.get("configId")) or model
+    if (num(r.get("tokensGenerated")) or 0) == 0 and config_model(r.get("configId")) and model != config_model(r.get("configId")):
+        # nothing generated: the receipt names a non-LLM answerer ("extractive", "places", "grounding-guard"); the
+        # config's model is the system under test. The receipt's name stays in the receipt event (answeredBy).
+        model = config_model(r.get("configId"))
     t["runtime"]["model"] = t["config"]["modelId"] = model
     rec = r.get("receipt") or {}
     t["timing"]["prefillMs"] = num(rec.get("prefillMs"))

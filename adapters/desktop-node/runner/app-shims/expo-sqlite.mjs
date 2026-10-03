@@ -6,20 +6,25 @@ import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = process.env.BOAR_APP_DIR;
+// BOAR_EVAL_SQL_COUNT=1: count every async call (on the phone, each one crosses the JS<->native bridge) per database file
+// (globalThis.__boarSqlCalls, basename -> calls); the adapter reads and resets it per item. Off by default.
+const COUNT = process.env.BOAR_EVAL_SQL_COUNT === "1";
+const calls = (globalThis.__boarSqlCalls ??= new Map());
+const tick = (key) => { if (COUNT) calls.set(key, (calls.get(key) ?? 0) + 1); };
 function pathFor(name, directory) {
   const n = name.startsWith("file://") ? fileURLToPath(name) : name;
   if (isAbsolute(n)) return n;
   const dir = directory ? (directory.startsWith("file://") ? fileURLToPath(directory) : directory) : join(ROOT, "SQLite");
   return join(dir, n);
 }
-function wrap(db) {
+function wrap(db, key = "?") {
   const params = (p) => (p === undefined ? [] : Array.isArray(p) ? p : [p]);
   const api = {
     raw: db,
-    async execAsync(sql) { db.exec(sql); },
-    async getAllAsync(sql, ...p) { return db.prepare(sql).all(...params(p.length > 1 ? p : p[0])); },
-    async getFirstAsync(sql, ...p) { return db.prepare(sql).get(...params(p.length > 1 ? p : p[0])) ?? null; },
-    async runAsync(sql, ...p) { const r = db.prepare(sql).run(...params(p.length > 1 ? p : p[0])); return { changes: Number(r.changes), lastInsertRowId: Number(r.lastInsertRowid) }; },
+    async execAsync(sql) { tick(key); db.exec(sql); },
+    async getAllAsync(sql, ...p) { tick(key); return db.prepare(sql).all(...params(p.length > 1 ? p : p[0])); },
+    async getFirstAsync(sql, ...p) { tick(key); return db.prepare(sql).get(...params(p.length > 1 ? p : p[0])) ?? null; },
+    async runAsync(sql, ...p) { tick(key); const r = db.prepare(sql).run(...params(p.length > 1 ? p : p[0])); return { changes: Number(r.changes), lastInsertRowId: Number(r.lastInsertRowid) }; },
     async withTransactionAsync(work) {
       db.exec("BEGIN");
       try { await work(); db.exec("COMMIT"); } catch (e) { db.exec("ROLLBACK"); throw e; }
@@ -31,7 +36,7 @@ function wrap(db) {
     async prepareAsync(sql) {
       const st = db.prepare(sql);
       return {
-        async executeAsync(...p) { const r = st.run(...params(p.length > 1 ? p : p[0])); return { changes: Number(r.changes), lastInsertRowId: Number(r.lastInsertRowid), async getAllAsync() { return []; } }; },
+        async executeAsync(...p) { tick(key); const r = st.run(...params(p.length > 1 ? p : p[0])); return { changes: Number(r.changes), lastInsertRowId: Number(r.lastInsertRowid), async getAllAsync() { return []; } }; },
         async finalizeAsync() {},
       };
     },
@@ -43,12 +48,12 @@ function wrap(db) {
 export async function openDatabaseAsync(name, options, directory) {
   const path = pathFor(name, directory);
   mkdirSync(dirname(path), { recursive: true });
-  return wrap(new DatabaseSync(path, options?.readOnly ? { readOnly: true } : {}));
+  return wrap(new DatabaseSync(path, options?.readOnly ? { readOnly: true } : {}), path.split("/").pop());
 }
 export function openDatabaseSync(name, options, directory) {
   const path = pathFor(name, directory);
   mkdirSync(dirname(path), { recursive: true });
-  return wrap(new DatabaseSync(path));
+  return wrap(new DatabaseSync(path), path.split("/").pop());
 }
 export async function deleteDatabaseAsync(name, directory) {
   const path = pathFor(name, directory);

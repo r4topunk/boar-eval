@@ -103,6 +103,10 @@ class Mapping(unittest.TestCase):
         t = self.one(row(modelId="extractive", tokensGenerated=0, tokPerSec=0, tier="instant"))
         self.assertIsNone(t["error"])
         self.assertEqual(t["config"]["modelId"], QWEN)
+        for name in ("places", "grounding-guard"):  # other non-LLM answerers (iPhone run 2026-10-02)
+            t = self.one(row(modelId=name, tokensGenerated=0, tokPerSec=0, receipt={**row()["receipt"], "modelId": name, "tokens": 0}))
+            self.assertEqual((t["runtime"]["model"], t["error"]), (QWEN, None))
+            self.assertEqual(t["events"][0]["answeredBy"], name)
 
 
 class Selection(unittest.TestCase):

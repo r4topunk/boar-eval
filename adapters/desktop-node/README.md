@@ -29,6 +29,10 @@ pnpm -s -C adapters/desktop-node exec tsx scripts/parity-exp06.ts /abs/exp06-row
 | `configs/` | the P2 iPhone 13 profile on 14de107 / 0cfd4a77 / temperature 0 / main+46 |
 | `arms/main+46.patch` | `git diff dc3866f5^ 0ccc4911` (#46 hypothermia), sha256 `88df66f3…` |
 
+## Multi-turn items
+
+`item.history.turns` (protocol, optional; engine `ConversationTurn {role, text}`) = the earlier turns, oldest first; `item.question` = the last user turn. The runner passes them as the engine's `AnswerContext.history` = `{ summary: null, turns }` (what ChatScreen sends before a chat is long enough to summarise; `answerContext` in `runner/trace.ts`). Single-turn items: no `history` key, `ctx` unchanged, so traces are as before. `makeRequests` reads the chat-slice format (`turns: [...]` instead of `question`); `item.lang` also takes `es`. Multi-turn traces carry one `{type: "other", kind: "history", origin: "adapter", turns: n}` event at tMs 0. Validation (chat slice v0, 64 items): `reports/kiln-2026-10-02/chat-slice-baseline.md`.
+
 ## How trace fields are filled
 
 - `retrieval.raw`: every chunk the engine's `retrieve` dependency returned (wrapped in the runner, before onTopic / compressContext / the source gates), passage level, rank order. `kept`: the AnswerResult's final `sources`. `dropped`: raw entries whose title + section is not in kept.
@@ -59,6 +63,12 @@ BOAR_EVAL_RUNNER_DIR=be-srv HEAVY_CLASS=normal adapters/desktop-node/run.sh --co
 - Not comparable across backends at temperature > 0 (sampler chains differ). Hold the backend fixed within a comparison.
 
 Node backend thinking control: on node-llama-cpp 3.21.1, `enable_thinking=false` through jinja render params does not stop a thinking model. So the chat path also passes `budgets: { thoughtTokens }`: 0 when the engine turns thinking off, the item's `thinkingBudget` when it sets one (`server.ts` `nodeBudgets`). Thought segments (`onResponseChunk`) are counted. When any appear, the trace gets the same hidden-reasoning fields as the server backend, with `thinkingBudgetExceeded` = thought tokens > the enforced limit. With none, the trace is unchanged.
+
+## `--deep-model <id>` (deep tier on the server backend)
+
+The backend holds the **deep** model's GGUF (e.g. `qwen3.6-35b-a3b-ud-q2kxl`). The engine sees two installed LLMs: the config's model as the active fast one (role `fast`, never loaded) and the deep one (role `reasoning`). With `settings.alwaysComplete: true` and `settings.deepModelId: <id>` (required to match), `planAnswer` takes its deep branch: k 6 / 400 context tokens / 200 answer tokens / thinking off. Models missing from the tree's catalog get an adapter entry (`versions["deep.catalog.entry"] = "adapter"`).
+
+A **model guard** tracks what the engine believes is loaded (`load(filename, meta)`; `getModelInfo` reports it). It refuses any generate unless that is the backend's file, and the item then fails with `error.code = "adapter:model-guard"`, so a fast-model or verifier call can never run silently on the deep model. Arm: `arms/deep35.criterion.md` (frozen, sha256 in `.sha256`).
 
 ## Limits (same as exp-06 §4)
 

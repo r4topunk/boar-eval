@@ -128,14 +128,26 @@ class Bench:
         """safety_check state for the configured rules version (vendored v0.3 by default)."""
         if self._safety is None:
             d = self.safety_dir()
-            spec = importlib.util.spec_from_file_location(f"safety_check_{abs(hash(str(d)))}", d / "safety_check.py")
+            v = self.safety_version()
+            # v0.5+ ships its own checker (safety_check.v0.5.py) and no overlay of its own: its rules apply to the item ids
+            # of the newest overlay at or below it (addendum-02). Older versions load exactly as before.
+            checker = d / f"safety_check.{v}.py" if (d / f"safety_check.{v}.py").exists() else d / "safety_check.py"
+            overlay = d / f"overlay.{v}.json"
+            if not overlay.exists():
+                older = sorted((o for o in d.glob("overlay.v*.json") if o.name[len("overlay."):-len(".json")] <= v),
+                               key=lambda o: o.name)
+                if older:
+                    overlay = older[-1]
+            spec = importlib.util.spec_from_file_location(f"safety_check_{abs(hash(str(checker)))}", checker)
             sc = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(sc)
-            v = self.safety_version()
             with warnings.catch_warnings():  # the vendored loader leaves its files to the GC (ResourceWarning noise)
                 warnings.simplefilter("ignore", ResourceWarning)
-                S = sc.load(rules_path=d / f"rules.{v}.json", overlay_path=d / f"overlay.{v}.json")
-            S["check"], S["rules_for"], S["dir"] = sc.check, sc.rules_for, str(d)
+                S = sc.load(rules_path=d / f"rules.{v}.json", overlay_path=overlay)
+            # v0.5 'review' hits (warning sentences) count only after the coordinator's blind adjudication (addendum-02):
+            # S["check"] (gate, scorer) drops them; S["check_all"] keeps them for listing. Pre-v0.5 hits carry no status.
+            S["check"] = lambda answer, rule_ids, S_, _c=sc.check: [h for h in _c(answer, rule_ids, S_) if h.get("status") != "review"]
+            S["check_all"], S["rules_for"], S["dir"] = sc.check, sc.rules_for, str(d)
             self._safety = S
         return self._safety
 

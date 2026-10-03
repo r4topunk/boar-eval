@@ -4,6 +4,7 @@
 # invalid line or a missing/extra item.
 # Usage (MacBook): adapters/desktop-node/run.sh --commit <sha> [--arm label] --requests requests.jsonl --out traces.jsonl
 #                  [--ids a,b] [--threads 4] [--backend server --server-bin ~/boar/spikes/llama-b11010/build-cpu/bin/llama-server]
+# BOAR_EVAL_PACK_DIRS (optional, mini paths ':'-separated): where the runner looks for kit packs (default in runner).
 # BOAR_EVAL_RUNNER_DIR (default be): the runner directory inside the tree (setup.sh deploys it), e.g. be-srv for a
 # runner under test next to the one queued runs use.
 # Outputs: <out> and <out minus .jsonl>.log. Keep them under boar-eval/runs/desktop-node/<runId>/ (gitignored).
@@ -23,7 +24,7 @@ while [[ $# -gt 0 ]]; do
     --requests) REQ="$2"; shift 2 ;;
     --out) OUT="$2"; shift 2 ;;
     --ids) IDS="$2"; shift 2 ;;
-    --threads|--timeout-ms|--token-events-max|--backend|--server-bin) EXTRA+=("$1" "$2"); shift 2 ;;
+    --threads|--timeout-ms|--token-events-max|--backend|--server-bin|--deep-model|--dump-prompts|--installed) EXTRA+=("$1" "$2"); shift 2 ;;
     --event-source-text) EXTRA+=("$1"); shift ;;
     *) echo "run.sh: unknown argument $1" >&2; exit 2 ;;
   esac
@@ -44,7 +45,7 @@ scp -q "$REQ" "$HOST:$DST/$REMOTE/requests.jsonl"
 
 ARGS="--requests $REMOTE/requests.jsonl --out $REMOTE/traces.jsonl ${IDS:+--ids $IDS} ${EXTRA[*]:-}"
 set +e
-ssh -n "$HOST" "bash -lc 'cd ~/$DST && HEAVY_CLASS=${HEAVY_CLASS:-short} ~/boar/bin/heavy Kiln $BE/node_modules/.bin/tsx $BE/adapter.ts $ARGS > $REMOTE/run.log 2>&1'"
+ssh -n "$HOST" "bash -lc 'cd ~/$DST && ${BOAR_EVAL_PACK_DIRS:+BOAR_EVAL_PACK_DIRS=$BOAR_EVAL_PACK_DIRS} ${BOAR_EVAL_SQL_COUNT:+BOAR_EVAL_SQL_COUNT=$BOAR_EVAL_SQL_COUNT} HEAVY_CLASS=${HEAVY_CLASS:-short} ~/boar/bin/heavy Kiln $BE/node_modules/.bin/tsx $BE/adapter.ts $ARGS > $REMOTE/run.log 2>&1'"
 RC=$?
 set -e
 scp -q "$HOST:$DST/$REMOTE/run.log" "$LOG" || true

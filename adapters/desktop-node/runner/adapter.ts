@@ -14,7 +14,7 @@
  *
  *   be/node_modules/.bin/tsx be/adapter.ts --requests be/runs/<runId>/requests.jsonl --out be/runs/<runId>/traces.jsonl
  *     [--ids a,b] [--threads 4] [--gpu] [--timeout-ms 120000] [--corpus essential|bundled] [--places a.sqlite,b.sqlite]
- *     [--token-events-max 64] [--event-source-text] [--backend node|server --server-bin <llama-server>]
+ *     [--token-events-max 64] [--event-source-text] [--backend node|server --server-bin <llama-server>] [--deep-model <id>] [--dump-prompts f.jsonl]
  * --backend server: generation through a pinned llama-server over HTTP/SSE (makeServerEngine) instead of in-process
  * node-llama-cpp; the default ("node") is unchanged. Spec: rnd/research/anvil/specs/adapter-llama-server-backend.md.
  * Every request in a file must share one config (commit, arm, model, settings, kit, device, seed, temperature).
@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import os from "node:os";
 import { EvalRequest, EvalTrace, PROTOCOL_VERSION } from "./protocol";
 import {
+  answerContext,
   capTokenEvents,
   citedTitles,
   droppedOf,
@@ -41,7 +42,7 @@ import {
   type SourceRef,
   type TraceEvent,
 } from "./trace";
-import { applyData, budgetExceeded, newHiddenState, newStreamState, nodeChatOptions, nodeHidden, parsePsRss, requestFor, rssSampler, serverVersion, sseData } from "./server";
+import { applyData, budgetExceeded, modelGuard, newHiddenState, newStreamState, nodeChatOptions, nodeHidden, parsePsRss, requestFor, rssSampler, serverVersion, sseData } from "./server";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -66,10 +67,18 @@ const cli = {
   eventSourceText: argv.includes("--event-source-text"),
   backend: get("--backend", "node") as "node" | "server",
   serverBin: get("--server-bin"),
+  deepModel: get("--deep-model"),
+  /** jsonl of every generate's input ({itemId, messages | prompt, nPredict}): the deep arm's bmoe memory probe replays them. */
+  dumpPrompts: get("--dump-prompts"),
+  /** --installed a,b (node backend): every listed model is installed and no model is the user's pick, so the engine
+   *  chooses as the app would (rankAnswerModels); the adapter loads whichever GGUF the engine asks for. */
+  installed: get("--installed")?.split(",").filter(Boolean),
 };
 if (!cli.requests || !cli.out) throw new Error("--requests and --out are required");
 if (cli.backend !== "node" && cli.backend !== "server") throw new Error(`--backend must be node or server, got ${cli.backend}`);
 if (cli.backend === "server" && !cli.serverBin) throw new Error("--backend server needs --server-bin <llama-server>");
+if (cli.deepModel && cli.backend !== "server") throw new Error("--deep-model needs --backend server (the backend holds the deep model)");
+if (cli.installed && (cli.backend !== "node" || cli.deepModel)) throw new Error("--installed works with the node backend only, without --deep-model");
 
 function fail(msg: string): never {
   console.error(`[desktop-node] FATAL: ${msg}`);
@@ -115,6 +124,30 @@ const MODELS: Record<string, { file: string; sha256: string }> = {
   "qwen3-4b-instruct-2507-q4km": { file: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf", sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597" },
   // Anvil card gemma4-e4b-reader-android; sha256 = the app catalog's (manifest.ts gemma-4-e4b-it-q4_0).
   "gemma-4-e4b-it-q4_0": { file: "gemma-4-E4B-it-qat-Q4_0.gguf", sha256: "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee" },
+  // Anvil card maple-20b-a1b-fast-reader (QUEUE #15): deepgrove/maple-preview-GGUF @ f5466f918e. Arch `maple` needs
+  // llama.cpp b11010+, so --backend server only (node-llama-cpp 3.21.1 cannot load it).
+  "maple-preview-tq2_0-head-q4k": { file: "maple-preview-TQ2_0-head-Q4_K.gguf", sha256: "221f792cc9760d27a34f449b4229e258fa968a63bd4213993e45d9c0bb477a9e" },
+  // Anvil card deep-tier-streamed-moe §6b (S1 option 6): unsloth/Qwen3.6-35B-A3B-GGUF @ a483e9e6cb (ADR 0001 §10).
+  // `qwen35moe` arch: --backend server; used as --deep-model.
+  "qwen3.6-35b-a3b-ud-q2kxl": { file: "Qwen3.6-35B-A3B-UD-Q2_K_XL.gguf", sha256: "96b9c0af5c77a4ecaabe3983175112b5ece763261c1ece12b2494b692a70dad7" },
+};
+/**
+ * Models under test that the engine tree's catalog (src/models/manifest.ts) does not list yet: the adapter supplies the
+ * entry the app would have, shaped like the Android default (Qwen3-4B's: answerTier "default", roles general + fast,
+ * chat template). Used only when the tree lacks the id; recorded as versions["catalog.entry"] = "adapter".
+ */
+const ADAPTER_CATALOG: Record<string, Record<string, unknown>> = {
+  "maple-preview-tq2_0-head-q4k": {
+    id: "maple-preview-tq2_0-head-q4k", kind: "llm", label: "Maple-Preview 20B-A1B (TQ2_0, Q4_K head)",
+    filename: "models/maple-preview-tq2_0-head-q4k.gguf", sizeBytes: 5901782560, answerTier: "default",
+    capabilities: { roles: ["general", "fast"], usesChatTemplate: true },
+  },
+  // The deep tier's model (card §6b): role "reasoning" only, so it is never the fast pick nor a verifier.
+  "qwen3.6-35b-a3b-ud-q2kxl": {
+    id: "qwen3.6-35b-a3b-ud-q2kxl", kind: "llm", label: "Qwen3.6-35B-A3B (UD-Q2_K_XL)",
+    filename: "models/qwen3.6-35b-a3b-ud-q2kxl.gguf", sizeBytes: 12290628576,
+    capabilities: { roles: ["reasoning"], usesChatTemplate: true },
+  },
 };
 const EMBED_FILE = "bge-small-en-v1.5-q8_0.gguf";
 const EMBED_SHA256 = "ec38e8da142596baa913124ae50550de284b6916bf59577ef2f0cb9660c2f514";
@@ -409,6 +442,43 @@ async function makeServerEngine(modelPath: string, fileName: string, seed: numbe
   return engine;
 }
 
+// ---------------------------------------------------------------- several installed models on node-llama-cpp (--installed)
+/** The AnswerEngine the app has: nothing loaded until the engine asks; load(filename) brings that model in (each one
+ *  loaded once and kept, as the desktop has RAM for both); generate runs on the loaded one. */
+async function makeMultiEngine(models: { id: string; filename: string; path: string }[], seed: number, temp: number | undefined,
+                               onGeneration: (g: Generation) => void, onUse: (id: string) => void) {
+  const loaded = new Map<string, Awaited<ReturnType<typeof makeEngine>>>();
+  let current: string | null = null;
+  const byFile = new Map(models.map((m) => [m.filename, m]));
+  const facade = {
+    loadMs: 0,
+    async load(filename: string) {
+      const m = byFile.get(filename);
+      if (!m) throw new Error(`--installed: the engine asked for ${filename}, which is not installed`);
+      if (!loaded.has(filename)) {
+        const e = await makeEngine(m.path, filename, seed, temp, onGeneration);
+        loaded.set(filename, e);
+        facade.loadMs += e.loadMs;
+      }
+      current = filename;
+      return { fit: null, warning: null } as any;
+    },
+    async stop() { if (current) await loaded.get(current)?.stop(); },
+    getModelInfo: () => (current ? { filename: current } : null),
+    hasEmbeddedChatTemplate: () => (current ? loaded.get(current)!.hasEmbeddedChatTemplate() : true),
+    async estimateFit() { return null; },
+    setAnswerPrefix() { /* not emulated, as in makeEngine */ },
+    async generate(o: any): Promise<string> {
+      if (!current) throw new Error("--installed: generate before any load");
+      onUse(byFile.get(current)!.id);
+      if (cli.dumpPrompts)
+        appendFileSync(cli.dumpPrompts, JSON.stringify({ itemId: "", model: byFile.get(current)!.id, ...(o.messages ? { messages: o.messages } : { prompt: o.prompt }) }) + "\n");
+      return loaded.get(current)!.generate(o);
+    },
+  };
+  return facade;
+}
+
 function packageVersion(dir: string, name: string) {
   try {
     return JSON.parse(readFileSync(join(dir, "node_modules", name, "package.json"), "utf8")).version as string;
@@ -422,7 +492,19 @@ async function main() {
   const spec = MODELS[config.modelId];
   if (!spec) fail(`unknown modelId ${config.modelId} (known: ${Object.keys(MODELS).join(", ")})`);
   const modelPath = join(SHARED_MODELS, spec.file);
-  for (const [p, h] of [[modelPath, spec.sha256], [join(SHARED_MODELS, EMBED_FILE), EMBED_SHA256]] as const) {
+  // --deep-model: the backend holds the deep model's GGUF (the fast model is installed for the engine, never loaded).
+  const deepSpec = cli.deepModel ? MODELS[cli.deepModel] : null;
+  if (cli.deepModel && !deepSpec) fail(`unknown --deep-model ${cli.deepModel} (known: ${Object.keys(MODELS).join(", ")})`);
+  const genPath = deepSpec ? join(SHARED_MODELS, deepSpec.file) : modelPath;
+  const checks: (readonly [string, string])[] = [[genPath, (deepSpec ?? spec).sha256], [join(SHARED_MODELS, EMBED_FILE), EMBED_SHA256]];
+  if (cli.installed) {
+    if (!cli.installed.includes(config.modelId)) fail(`--installed must include the config's modelId ${config.modelId}`);
+    for (const id of cli.installed) {
+      if (!MODELS[id]) fail(`--installed: unknown model ${id}`);
+      if (id !== config.modelId) checks.push([join(SHARED_MODELS, MODELS[id].file), MODELS[id].sha256]);
+    }
+  }
+  for (const [p, h] of checks) {
     const got = await sha256File(p);
     if (got !== h) fail(`sha256 mismatch ${p}: ${got}`);
   }
@@ -453,28 +535,70 @@ async function main() {
     persona = { id, systemPrompt: p.systemPrompt, ...(p.styleReminder !== undefined ? { styleReminder: p.styleReminder } : {}) };
   }
   const personaSha = createHash("sha256").update(JSON.stringify([persona.systemPrompt, persona.styleReminder ?? null])).digest("hex");
-  const entry = env.catalog.find((m: any) => m.id === config.modelId);
+  const treeEntry = env.catalog.find((m: any) => m.id === config.modelId);
+  const entry: any = treeEntry ?? ADAPTER_CATALOG[config.modelId];
   if (!entry) fail(`model ${config.modelId} not in this tree's catalog`);
+  const deepTreeEntry = cli.deepModel ? env.catalog.find((m: any) => m.id === cli.deepModel) : undefined;
+  const deepEntry: any = cli.deepModel ? deepTreeEntry ?? ADAPTER_CATALOG[cli.deepModel] : null;
+  if (cli.deepModel && !deepEntry) fail(`deep model ${cli.deepModel} not in this tree's catalog`);
+  if (cli.deepModel && answerSettings.deepModelId !== cli.deepModel)
+    fail(`--deep-model ${cli.deepModel} needs settings.deepModelId = "${cli.deepModel}" (got ${JSON.stringify(answerSettings.deepModelId)})`);
 
   // Per-request recorders, reset before each answer.
   let started = 0;
+  let currentItem = "";
   let events: TraceEvent[] = [];
   let raw: SourceRef[] = [];
   let gens: Generation[] = [];
   const at = () => round1(performance.now() - started);
 
   const server = cli.backend === "server";
-  const engine: Awaited<ReturnType<typeof makeEngine>> & Partial<Awaited<ReturnType<typeof makeServerEngine>>> =
-    await (server ? makeServerEngine : makeEngine)(modelPath, entry.filename, R0.seed, R0.temperature, (g) => {
+  let currentModelId: string | null = null;
+  const onGeneration = (g: Generation) => {
     gens.push(g);
     events.push({ tMs: at(), type: "other", kind: "generation", origin: "adapter", promptTokens: g.promptTokens, outputTokens: g.predictedTokens,
                   prefillMs: round1(g.promptMs), decodeMs: round1(g.predictedMs), temperature: g.temperature, timedOut: g.timedOut,
                   ...(g.hidden ? { reasoningTokens: g.hidden.reasoningTokens, firstTextMs: round1(g.firstTextMs),
                                    firstReasoningMs: g.hidden.firstReasoningMs === null ? null : round1(g.hidden.firstReasoningMs),
-                                   thinkingBudgetExceeded: g.hidden.budgetExceeded } : {}) });
+                                   thinkingBudgetExceeded: g.hidden.budgetExceeded } : {}),
+                  ...(cli.installed ? { modelId: currentModelId } : {}) });
+  };
+  // --installed: the catalog entries of every installed model (tree catalog first, then the adapter's).
+  const installedEntries: any[] = (cli.installed ?? []).map((id) => {
+    const e = env.catalog.find((m: any) => m.id === id) ?? ADAPTER_CATALOG[id];
+    if (!e) fail(`--installed: ${id} not in this tree's catalog`);
+    return e;
   });
+  const engine: Awaited<ReturnType<typeof makeEngine>> & Partial<Awaited<ReturnType<typeof makeServerEngine>>> = cli.installed
+    ? (await makeMultiEngine(installedEntries.map((e) => ({ id: e.id, filename: e.filename, path: join(SHARED_MODELS, MODELS[e.id].file) })),
+                             R0.seed, R0.temperature, onGeneration, (id) => (currentModelId = id))) as any
+    : await (server ? makeServerEngine : makeEngine)(genPath, (deepEntry ?? entry).filename, R0.seed, R0.temperature, onGeneration);
   const llm = { id: entry.id, label: entry.label, filename: entry.filename, sizeBytes: entry.sizeBytes ?? 0,
-                roles: entry.capabilities?.roles ?? ["fast"], isDefault: true, answerTier: entry.answerTier };
+                roles: deepEntry ? ["fast"] : entry.capabilities?.roles ?? ["fast"], isDefault: true, answerTier: entry.answerTier };
+  // --deep-model (card deep-tier-streamed-moe §6b): two installed LLMs, the fast one active (never loaded: the backend
+  // holds the deep one), the deep one explicit in settings.deepModelId -> resolveDeepModel takes it with no speed check,
+  // estimateFit null keeps it usable, alwaysComplete sends planAnswer to the deep branch (k 6 / 400 ctx / 200 / no think).
+  const deepLlm = deepEntry
+    ? { id: deepEntry.id, label: deepEntry.label, filename: deepEntry.filename, sizeBytes: deepEntry.sizeBytes ?? 0,
+        roles: ["reasoning"], isDefault: false, answerTier: deepEntry.answerTier }
+    : null;
+  // Guard: a generate may only run on the model the backend holds (a fast or verifier call would silently use it).
+  // Not with --installed: there the adapter loads whichever installed model the engine asks for.
+  const guard = modelGuard((deepEntry ?? entry).filename, (deepEntry ?? entry).id);
+  if (!cli.installed) {
+    const load0 = engine.load.bind(engine);
+    const gen0 = engine.generate.bind(engine);
+    engine.load = (async (filename: string, opts?: any) => { guard.onLoad(filename, opts?.meta?.modelId); return load0(); }) as any;
+    engine.getModelInfo = () => ({ filename: guard.loadedFilename });
+    engine.generate = async (o: any) => {
+      const v = guard.check();
+      if (v) throw new Error(v);
+      if (cli.dumpPrompts)
+        appendFileSync(cli.dumpPrompts, JSON.stringify({ itemId: currentItem, ...(o.messages ? { messages: o.messages } : { prompt: o.prompt }),
+                                                         nPredict: o.nPredict ?? null, enableThinking: o.enableThinking ?? null }) + "\n");
+      return gen0(o);
+    };
+  }
   const records: any[] = [];
   const answerer = A.createAnswerer({
     engine,
@@ -495,8 +619,13 @@ async function main() {
     knowledgeReady: async () => {},
     englishNames: (q: string) => PL.englishNamesIn(q, PLA.ptLexicon()),
     getSettings: async () => ({ quickFirst: true, alwaysComplete: false, largeModelConfirmedIds: [], loadCrashedIds: [], ...answerSettings }),
-    listInstalledLlms: async () => [llm],
-    getActiveModelId: async () => llm.id,
+    listInstalledLlms: async () =>
+      cli.installed
+        ? installedEntries.map((e) => ({ id: e.id, label: e.label, filename: e.filename, sizeBytes: e.sizeBytes ?? 0,
+                                         roles: e.capabilities?.roles ?? ["fast"], isDefault: e.id === config.modelId, answerTier: e.answerTier }))
+        : deepLlm ? [llm, deepLlm] : [llm],
+    // --installed: no saved pick, so the engine's default rule chooses (selectAnswerModel -> pickDefaultAnswerModel).
+    getActiveModelId: async () => (cli.installed ? null : llm.id),
     runMultipass: async () => { throw new Error("multipass is not wired in the desktop-node adapter (alwaysComplete=false)"); },
     assemblePrompt: pure.assemblePrompt,
     assembleChatMessages: pure.assembleChatMessages,
@@ -521,6 +650,9 @@ async function main() {
     adapter: `desktop-node@${adapterSha}`,
     protocol: PROTOCOL_VERSION,
     "model.sha256": spec.sha256,
+    ...(cli.installed ? { installed: cli.installed.join(","), "installed.sha256": cli.installed.map((id) => MODELS[id].sha256.slice(0, 12)).join(",") } : {}),
+    ...(treeEntry ? {} : { "catalog.entry": "adapter" }),
+    ...(deepEntry ? { "deep.model": deepEntry.id, "deep.model.sha256": deepSpec!.sha256, ...(deepTreeEntry ? {} : { "deep.catalog.entry": "adapter" }) } : {}),
     "embedding.sha256": EMBED_SHA256,
     corpus: cli.corpus,
     persona: persona.id,
@@ -545,6 +677,10 @@ async function main() {
     let err: { code: string; message: string } | null = null;
     let res: any;
     started = performance.now();
+    currentItem = q.id;
+    if (q.history) events.push({ tMs: 0, type: "other", kind: "history", origin: "adapter", turns: q.history.turns.length });
+    const sqlCalls: Map<string, number> | undefined = (globalThis as any).__boarSqlCalls;
+    if (process.env.BOAR_EVAL_SQL_COUNT === "1") sqlCalls?.clear();
     try {
       res = await answerer.answer({ query: q.question }, (e: any) => {
         events.push(mapEvent(e, at(), cli.eventSourceText));
@@ -552,10 +688,18 @@ async function main() {
           if (Array.isArray(e.cited)) cited = e.cited;
           if (e.error) err = { code: String(e.error.code ?? "unknown"), message: String(e.error.message ?? "") };
         }
-      }, ctx).done;
+      }, answerContext(ctx, q)).done;
     } catch (e: any) {
       err = { code: "exception", message: String(e?.stack ?? e?.message ?? e) };
     }
+    // BOAR_EVAL_SQL_COUNT=1: this item's async SQLite calls per database file (expo-sqlite shim), for bridge-call arms (P-8).
+    if (process.env.BOAR_EVAL_SQL_COUNT === "1" && sqlCalls) {
+      const byDb = Object.fromEntries([...sqlCalls].sort());
+      events.push({ tMs: at(), type: "other", kind: "sql-calls", origin: "adapter", byDb, total: [...sqlCalls.values()].reduce((a, b) => a + b, 0) });
+    }
+    // A generate refused by the model guard fails the item, whatever the engine made of the error.
+    const guardViolations = guard.take();
+    if (guardViolations.length) err = { code: "adapter:model-guard", message: guardViolations.join("; ") };
     const total = performance.now() - started;
     const gen = gens.at(-1);
     // Passage level, as returned (no dedupe): several passages of one article share title + section.

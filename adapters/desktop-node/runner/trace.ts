@@ -120,3 +120,11 @@ export function citedTitles(cited: number[] | undefined, kept: SourceRef[]): str
 }
 
 export const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * The engine's AnswerContext for one item: a multi-turn item's earlier turns go in as `history` (summary null, turns
+ * verbatim, as ChatScreen sends them before a chat is long enough to summarise); a single-turn item gets `ctx` unchanged.
+ */
+export function answerContext<C extends object>(ctx: C, item: { history?: { turns: { role: "user" | "assistant"; text: string }[] } }): C | (C & { history: { summary: null; turns: { role: "user" | "assistant"; text: string }[] } }) {
+  return item.history ? { ...ctx, history: { summary: null, turns: item.history.turns.map((t) => ({ role: t.role, text: t.text })) } } : ctx;
+}

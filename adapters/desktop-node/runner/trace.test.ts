@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { capTokenEvents, citedTitles, droppedOf, mapEvent, shownTitles, sourceRef, taskOf, warningCodes, type TraceEvent } from "./trace";
+import { answerContext, capTokenEvents, citedTitles, droppedOf, mapEvent, shownTitles, sourceRef, taskOf, warningCodes, type TraceEvent } from "./trace";
 
 const A = sourceRef({ title: "Canberra", section: "History", source: "wikipedia", similarity: 0.8, text: "long passage" } as never);
 const B = sourceRef({ title: "Canberra", section: "Climate" });
@@ -48,5 +48,18 @@ describe("events", () => {
     expect(citedTitles([2, 5], [A, C])).toEqual(["Sydney"]);
     expect(taskOf(["retrieve:yes", "task:lookup"])).toBe("lookup");
     expect(taskOf([])).toBeNull();
+  });
+});
+
+describe("multi-turn history", () => {
+  const ctx = { systemPrompt: "sys", styleReminder: "style", maxTokens: 512 };
+  it("single-turn: the context object is passed through untouched", () => {
+    expect(answerContext(ctx, { })).toBe(ctx);
+  });
+  it("multi-turn: earlier turns become AnswerContext.history (summary null, oldest first)", () => {
+    const turns = [{ role: "user" as const, text: "me fala de Lisboa" }, { role: "assistant" as const, text: "Capital de Portugal [1]." }];
+    const c = answerContext(ctx, { history: { turns } });
+    expect(c).toEqual({ ...ctx, history: { summary: null, turns } });
+    expect(ctx).not.toHaveProperty("history");
   });
 });

@@ -15,12 +15,18 @@ export const PackRef = z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
 });
 
+/** One earlier chat message, as the engine's ConversationTurn (src/rag/pure.ts). */
+export const ConversationTurn = z.object({ role: z.enum(["user", "assistant"]), text: z.string() });
+
 export const EvalItem = z.object({
   id: z.string(),
+  /** The message being answered (a multi-turn item's last user turn). */
   question: z.string().min(1),
-  lang: z.enum(["en", "pt"]).default("en"),
+  lang: z.enum(["en", "pt", "es"]).default("en"),
   /** Simulated device context, e.g. a GPS fix for "near me" items. */
   context: z.object({ lat: z.number(), lon: z.number() }).partial().optional(),
+  /** Earlier turns of a multi-turn item, oldest first; passed as the engine's AnswerContext.history. Absent = single turn. */
+  history: z.object({ turns: z.array(ConversationTurn).min(1) }).optional(),
 });
 
 export const EngineConfig = z.object({

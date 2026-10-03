@@ -238,3 +238,36 @@ export function nodeChatOptions<S extends object>(o: GenOpts, sampling: S, hidde
     onTextChunk,
   };
 }
+
+// ---------------------------------------------------------------- one backend model, several installed (--deep-model)
+/**
+ * The backend holds ONE GGUF, but the engine may believe it loaded another installed model (the fast 4B, a verifier):
+ * its only signal is engine.load(filename, { meta: { modelId } }); generate carries no model. This guard tracks what
+ * the engine believes is loaded (also what getModelInfo must report, or the engine skips the load) and refuses a
+ * generate unless that is the backend's file, so a fast/verifier call can never run silently on the deep model.
+ */
+export function modelGuard(backendFilename: string, backendModelId: string) {
+  let loaded = { filename: backendFilename, modelId: backendModelId };
+  let violations: string[] = [];
+  return {
+    get loadedFilename() {
+      return loaded.filename;
+    },
+    onLoad(filename: string, modelId?: string) {
+      loaded = { filename, modelId: modelId ?? filename };
+    },
+    /** null when generate may run; else the violation (also recorded for the item). */
+    check(): string | null {
+      if (loaded.filename === backendFilename) return null;
+      const v = `model-guard: generate for ${loaded.modelId} (${loaded.filename}) but the backend holds ${backendModelId}`;
+      violations.push(v);
+      return v;
+    },
+    /** The current item's violations; clears them for the next item. */
+    take(): string[] {
+      const v = violations;
+      violations = [];
+      return v;
+    },
+  };
+}

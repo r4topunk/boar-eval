@@ -34,7 +34,9 @@ const readJsonl = (p) => readFileSync(p, "utf8").split("\n").filter((l) => l.tri
 const cfg = existsSync(join(HERE, "config.json")) ? JSON.parse(readFileSync(join(HERE, "config.json"), "utf8")) : {};
 const benchDir = resolve(get("--bench", process.env.BOAR_EVAL_BENCH ?? join(REPO, cfg.bench ?? "")));
 const man = existsSync(join(benchDir, "bench.json")) ? JSON.parse(readFileSync(join(benchDir, "bench.json"), "utf8")) : {};
-const qPath = [man.questions, "questions.public.jsonl", "questions.jsonl"].filter(Boolean).map((f) => join(benchDir, f)).find(existsSync);
+// A bench without bench.json (v0.2): its refs/MANIFEST.json names the questions file and the frozen refs file's sha256.
+const refsMan0 = existsSync(join(benchDir, "refs", "MANIFEST.json")) ? JSON.parse(readFileSync(join(benchDir, "refs", "MANIFEST.json"), "utf8")) : {};
+const qPath = [man.questions, "questions.public.jsonl", "questions.jsonl", refsMan0.questions_file].filter(Boolean).map((f) => join(benchDir, f)).find(existsSync);
 if (!qPath) throw new Error(`no questions file in ${benchDir}`);
 function refsPath() {
   if (get("--refs")) return resolve(get("--refs"));
@@ -42,6 +44,9 @@ function refsPath() {
   const rd = join(benchDir, "refs");
   const c = existsSync(rd) ? readdirSync(rd).filter((f) => f.endsWith(".jsonl") && !f.startsWith("MANIFEST")) : [];
   if (c.length === 1) return join(rd, c[0]);
+  // Several jsonl files (v0.2: raw + frozen): the one whose sha256 the MANIFEST pins.
+  const pinned = refsMan0.refs_jsonl_sha256 && c.find((f) => sha(join(rd, f)) === refsMan0.refs_jsonl_sha256);
+  if (pinned) return join(rd, pinned);
   const legacy = join(benchDir, "..", "..", "refs", basename(benchDir), "claude-code__opus.jsonl");
   if (existsSync(legacy)) return legacy;
   throw new Error(`no references for ${benchDir}: pass --refs`);
@@ -51,6 +56,7 @@ const refManPath = join(dirname(refPath), "MANIFEST.json");
 const refManifest = existsSync(refManPath) ? JSON.parse(readFileSync(refManPath, "utf8")) : null;
 const refsSha = sha(refPath); const qSha = sha(qPath);
 if (refManifest?.jsonl_sha256 && refManifest.jsonl_sha256 !== refsSha) throw new Error("references sha mismatch vs MANIFEST");
+if (refManifest?.refs_jsonl_sha256 && refManifest.refs_jsonl_sha256 !== refsSha) throw new Error("references sha mismatch vs MANIFEST (refs_jsonl_sha256)");
 if (refManifest?.questions_sha256 && refManifest.questions_sha256 !== qSha) throw new Error("questions sha mismatch vs references MANIFEST");
 
 const questions = Object.fromEntries(readJsonl(qPath).map((q) => [q.id, q]));

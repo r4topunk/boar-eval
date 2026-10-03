@@ -3,6 +3,7 @@ import {
   applyData,
   budgetExceeded,
   maxTokensFor,
+  modelGuard,
   newHiddenState,
   newStreamState,
   nodeBudgets,
@@ -201,5 +202,21 @@ describe("node backend thought budget (stubbed LlamaChatSession.prompt)", () => 
     const fast = run({ messages: [], thinkingBudget: 256 }, false);
     expect(fast.opts.budgets).toEqual({ thoughtTokens: 256 });
     expect(fast.rec).toBeNull();
+  });
+});
+
+describe("model guard (--deep-model: the backend holds one GGUF)", () => {
+  it("generate passes on the backend's model, fails (and records) after the engine loads another one", () => {
+    const g = modelGuard("models/deep.gguf", "deep35");
+    expect(g.check()).toBeNull();
+    g.onLoad("models/deep.gguf", "deep35");
+    expect(g.check()).toBeNull();
+    g.onLoad("models/fast.gguf", "qwen4b");
+    expect(g.loadedFilename).toBe("models/fast.gguf"); // what getModelInfo must report, so the engine reloads the deep one
+    expect(g.check()).toMatch(/generate for qwen4b .* backend holds deep35/);
+    expect(g.take()).toHaveLength(1);
+    expect(g.take()).toEqual([]); // per item
+    g.onLoad("models/deep.gguf", "deep35");
+    expect(g.check()).toBeNull();
   });
 });

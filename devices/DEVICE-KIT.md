@@ -255,17 +255,17 @@ node harness/judge.mjs --traces $D/ios-q15-r1.traces.jsonl --out $D/ios-q15-r1.j
 python3 harness/report.py $D/ios-q15-r1.traces.jsonl --judgments $D/ios-q15-r1.judgments.jsonl \
   --repeat $D/ios-q15-r2.traces.jsonl --repeat-judgments $D/ios-q15-r2.judgments.jsonl --bench bench/v0.1 --out reports/devices-2026-10-02/ios-q15.md
 # paired diff vs the desktop trace of the same config (route, sources, declines, judge Δ with MDE)
-python3 harness/diff.py $N/ios-main-s42.traces.jsonl $D/ios-q15-r1.traces.jsonl --labels desktop-s42 iphone-r1 \
-  --judgments-a $N/ios-main-s42.judgments.jsonl --judgments-b $D/ios-q15-r1.judgments.jsonl --bench bench/v0.1 \
+python3 harness/diff.py $N/ios-main-v5-s42.traces.jsonl $D/ios-q15-r1.traces.jsonl --labels desktop-v5-s42 iphone-r1 \
+  --judgments-a $N/ios-main-v5-s42.judgments.jsonl --judgments-b $D/ios-q15-r1.judgments.jsonl --bench bench/v0.1 \
   --out reports/devices-2026-10-02/diff-desktop-iphone-q15-r1.md
 # desktop <-> device agreement per key (the expected level is in §5.2)
-python3 devices/agreement.py $N/ios-main-s42.traces.jsonl $D/ios-q15-r1.traces.jsonl --labels desktop iphone
+python3 devices/agreement.py $N/ios-main-v5-s42.traces.jsonl $D/ios-q15-r1.traces.jsonl --labels desktop iphone
 python3 harness/stability.py $D/ios-q15-r1.traces.jsonl $D/ios-q15-r2.traces.jsonl --judgments $D/ios-q15-r1.judgments.jsonl $D/ios-q15-r2.judgments.jsonl --out reports/devices-2026-10-02/ios-q15.stability.md
 ```
 
 | Device config | Desktop traces to diff against |
 |---|---|
-| `ios-q15-quick` | `ios-main-s42`, `ios-main-s43` |
+| `ios-q15-quick` | **`ios-main-v5-s42`, `ios-main-v5-s43`** (kit + `wiki-vital5`, judged; r4to's phone has vital5, confirmed 2026-10-02 prep). `ios-main-s42/s43` only for a phone without vital5 |
 | `and-qwen3-4b-quick` | `and-qwen-s42`, `and-qwen-s43` |
 | `and-gemma4-e4b-quick` | `and-gemma-s42` (s43 not run yet) |
 | arm `X` | the desktop traces of arm X on the same profile |
