@@ -143,10 +143,10 @@ def convert_rows(rows, run_id, commit, host, platform, ram_gb=4, arm=None, confi
 
 
 def convert(path, out, run_id=None, **kw):
-    rows = [json.loads(l) for l in Path(path).read_text().splitlines() if l.strip()]
+    rows = [json.loads(l) for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
     traces, notes = convert_rows(rows, run_id or Path(path).stem, **kw)
     Path(out).parent.mkdir(parents=True, exist_ok=True)
-    Path(out).write_text("".join(json.dumps(t, ensure_ascii=False, sort_keys=True) + "\n" for t in traces))
+    Path(out).write_text("".join(json.dumps(t, ensure_ascii=False, sort_keys=True) + "\n" for t in traces), encoding="utf-8")
     return traces, notes
 
 
