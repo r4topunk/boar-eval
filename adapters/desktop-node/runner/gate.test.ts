@@ -28,6 +28,10 @@ describe("desktop route gate helpers", () => {
     expect(searchScore([{ token: "The", prob: 1 }])).toBeNull();
     expect(gateTop([{ token: "SEARCH", prob: 0.9996 }, { token: "ANS", prob: 0.0004 }])).toBe("SEARCH:1.000,ANS:0.000");
   });
+  it("be-ship profile: default on, BOAR_ROUTE_GATE=0 turns it off", () => {
+    expect(gateEnabled({ BOAR_RUNNER_PROFILE: "ship" })).toBe(true);
+    expect(gateEnabled({ BOAR_RUNNER_PROFILE: "ship", BOAR_ROUTE_GATE: "0" })).toBe(false);
+  });
   it("is off unless BOAR_ROUTE_GATE=1", () => {
     expect(gateEnabled({})).toBe(false);
     expect(gateEnabled({ BOAR_ROUTE_GATE: "0" })).toBe(false);

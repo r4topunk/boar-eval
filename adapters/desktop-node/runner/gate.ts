@@ -4,12 +4,14 @@
  * "SEARCH" and "ANS" from the top probabilities. Desktop: node-llama-cpp controlledEvaluate on the ChatML render (identical to the
  * GGUF jinja render for Qwen2.5/Qwen3 instruct), raw softmax at the last prompt token; the 0.5 decision on p(SEARCH)/(p(SEARCH)+p(ANS))
  * is the same as on llama.rn's post-sampling probabilities (the ratio keeps the sign of the logit gap).
- * Opt-in: BOAR_ROUTE_GATE=1 (unset = no gate, old runs stay reproducible).
+ * Off by default (old committed runs stay reproducible). BOAR_ROUTE_GATE=1 turns it on; BOAR_RUNNER_PROFILE=ship (the be-ship runner
+ * of the CUT4/SPEEDPACK/CUT5/GATEFID runs) makes it default ON, and BOAR_ROUTE_GATE=0 turns it off again.
  */
 export interface GateMessage { role: string; content: string }
 export interface GateProb { token: string; prob: number }
 
-export const gateEnabled = (env: Record<string, string | undefined> = process.env): boolean => env.BOAR_ROUTE_GATE === "1";
+export const gateEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
+  env.BOAR_ROUTE_GATE === "1" ? true : env.BOAR_ROUTE_GATE === "0" ? false : env.BOAR_RUNNER_PROFILE === "ship";
 
 /** ChatML with the assistant turn opened, no thinking block (Qwen2.5 / Qwen3-Instruct-2507 templates). */
 export function renderChatML(messages: GateMessage[]): string {

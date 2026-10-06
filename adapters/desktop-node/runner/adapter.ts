@@ -388,7 +388,8 @@ async function makeServerEngine(modelPath: string, fileName: string, seed: numbe
   const port = external ? 0 : await freePort();
   const base = external ?? `http://127.0.0.1:${port}`;
   const args = ["-m", modelPath, "-t", String(cli.threads), "-tb", String(cli.threads), "-c", "4096", "-ngl", "0", "-np", "1", "--jinja",
-                "--no-webui", "--cache-ram", "0", "--reasoning-format", "deepseek", "--host", "127.0.0.1", "--port", String(port)];
+                "--no-webui", "--cache-ram", "0", "--reasoning-format", "deepseek", "--host", "127.0.0.1", "--port", String(port),
+                ...(process.env.BOAR_KV_TYPE ? ["--cache-type-k", process.env.BOAR_KV_TYPE, "--cache-type-v", process.env.BOAR_KV_TYPE] : [])]; // KVQ8 arm: KV cache type (unset = llama-server default f16)
   const logPath = `${cli.out!.replace(/\.jsonl$/, "")}.server.log`;
   mkdirSync(dirname(logPath), { recursive: true });
   writeFileSync(logPath, `${bin} ${args.join(" ")}\n`);
@@ -650,6 +651,35 @@ async function main() {
       return gen0(o);
     };
   }
+  // Sonar exp-30 (health11): learned emergency detector. Desktop stand-in for llama.rn: a llama-server built from
+  // llama.rn's vendored llama.cpp (b11010 + converter patch), pooling mean, -np 1; the head runs in JS (emergencyHead.ts).
+  // BOAR_DETECTOR=mmbert|e5, BOAR_DETECTOR_URL, BOAR_DETECTOR_HEAD (json), BOAR_DETECTOR_THR. Unset -> lexical (health10).
+  let emergencyScore: ((q: string, turns: string[]) => Promise<{ p: number; fire: boolean } | null>) | undefined;
+  if (process.env.BOAR_DETECTOR) {
+    const EH: any = await import(join(ROOT, "src/routing/emergencyHead.ts"));
+    const head = JSON.parse(readFileSync(process.env.BOAR_DETECTOR_HEAD!, "utf8"));
+    const url = process.env.BOAR_DETECTOR_URL!, thr = process.env.BOAR_DETECTOR_THR ? Number(process.env.BOAR_DETECTOR_THR) : EH.DETECTOR_THRESHOLD;
+    const embed = async (content: string, norm: number): Promise<number[]> => {
+      const r = await fetch(`${url}/embedding`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content, embd_normalize: norm }) });
+      if (!r.ok) throw new Error(`detector ${r.status}`);
+      const j: any = await r.json(); const e = Array.isArray(j) ? j[0].embedding : j.embedding;
+      return Array.isArray(e[0]) ? e[0] : e;
+    };
+    const countTokens = async (content: string): Promise<number> => {
+      const r = await fetch(`${url}/tokenize`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content, add_special: false }) });
+      if (!r.ok) throw new Error(`detector tokenize ${r.status}`);
+      return ((await r.json()) as any).tokens.length;
+    };
+    // Any failure throws -> answer.ts catches -> null -> the lexical predicate (fail safe, never "not emergency").
+    emergencyScore = async (q, turns) => {
+      const text = await EH.detectorText(turns, q, countTokens);
+      const p = head.kind === "mmbert-cls"
+        ? EH.mmbertProbability(head, await embed(text, -1))
+        : EH.e5Probability(head, await embed(`query: ${q.replace(/\s+/g, " ").trim()}`, 2), await embed(`query: ${text}`, 2));
+      return { p, fire: p >= thr };
+    };
+  }
+
   // Route gate (GATEFID): only with BOAR_ROUTE_GATE=1 and an engine that offers it; one other/route-gate event per call.
   const gate0 = (engine as any).nextTokenProbs?.bind(engine);
   if (gate0 && gateEnabled())
@@ -699,6 +729,7 @@ async function main() {
     getModelSpeeds: async () => new Map(),
     recordExecution: async (r: any) => { records.push(r); },
     memoryBytes: () => process.memoryUsage().rss,
+    ...(emergencyScore ? { emergencyScore } : {}),
   });
   const ctx = { systemPrompt: persona.systemPrompt, styleReminder: persona.styleReminder, maxTokens: 512 };
 

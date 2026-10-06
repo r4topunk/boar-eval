@@ -73,3 +73,6 @@ A **model guard** tracks what the engine believes is loaded (`load(filename, met
 ## Limits (same as exp-06 §4)
 
 node-llama-cpp sampler/chat template instead of llama.rn; no KV-prefix reuse; multipass (`alwaysComplete`) not wired; RAM simulated only for the engine's decisions; places only via `--places`; `item.lang` is not used (the engine detects the language from the question); the bundled "essential" corpus is always installed (`--corpus`).
+
+## be-ship profile (the runner behind the CUT4..CUT5 / cut 3 claim runs)
+The runs from 2026-10-03 on used a mini-only variant (route gate, learned emergency detector, KV cache type). It is merged here behind flags; defaults are unchanged. `BOAR_RUNNER_PROFILE=ship` (gate on by default; `BOAR_ROUTE_GATE=0|1` overrides), `BOAR_DETECTOR=mmbert|e5` + `BOAR_DETECTOR_URL` + `BOAR_DETECTOR_HEAD` (+ `BOAR_DETECTOR_THR`), `BOAR_KV_TYPE` (server backend). The gate is node backend only. Which run used which runner: `RUNNERS.md`. Gate code: `runner/gate.ts` (tests `gate.test.ts`).
