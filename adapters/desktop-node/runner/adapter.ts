@@ -44,6 +44,7 @@ import {
   type SourceRef,
   type TraceEvent,
 } from "./trace";
+import { gateEnabled, gateTop, renderChatML, topProbs } from "./gate";
 import { applyData, budgetExceeded, modelGuard, newHiddenState, newStreamState, nodeChatOptions, nodeHidden, parsePsRss, requestFor, rssSampler, serverVersion, sseData } from "./server";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -292,6 +293,20 @@ async function makeEngine(modelPath: string, fileName: string, seed: number, tem
     hasEmbeddedChatTemplate: () => hasTemplate,
     async estimateFit() { return null; },
     setAnswerPrefix() { /* the app prefills its fixed prefix in llama.rn's KV; not emulated (fresh context per answer) */ },
+    // Route gate (GATEFID; engine src/routing/routeGate.ts): top-N next-token probabilities after the messages (see gate.ts). Opt-in.
+    async nextTokenProbs(messages: { role: string; content: string }[], opts: { modelFilename: string; nProbs: number }) {
+      if (opts.modelFilename !== fileName || !String(model.fileInfo.metadata?.tokenizer?.chat_template ?? "").includes("<|im_start|>")) return null;
+      const tokens = model.tokenize(renderChatML(messages), true);
+      const ctx = await model.createContext({ contextSize: Math.max(2048, tokens.length + 16), threads: cli.threads, seed });
+      try {
+        const out = await ctx.getSequence().controlledEvaluate(tokens.map((t: any, i: number) =>
+          i === tokens.length - 1 ? [t, { generateNext: { probabilities: true, token: true, options: { temperature: 0 } } }] : t) as any);
+        const probs: Map<number, number> = (out as any)[tokens.length - 1]?.next?.probabilities ?? new Map();
+        return { promptTokens: tokens.length, probs: topProbs(probs, opts.nProbs, (t) => model.detokenize([t], true)) };
+      } finally {
+        await ctx.dispose();
+      }
+    },
     async generate(o: any): Promise<string> {
       const ctx = await model.createContext({ contextSize: Math.max(2048, o.nCtx ?? 4096), threads: cli.threads, seed });
       const seq = ctx.getSequence();
@@ -498,6 +513,12 @@ async function makeMultiEngine(models: { id: string; filename: string; path: str
     hasEmbeddedChatTemplate: () => (current ? loaded.get(current)!.hasEmbeddedChatTemplate() : true),
     async estimateFit() { return null; },
     setAnswerPrefix() { /* not emulated, as in makeEngine */ },
+    // Route gate (GATEFID): on the model the engine names, loaded here if needed (the app keeps it resident).
+    async nextTokenProbs(messages: { role: string; content: string }[], opts: { modelFilename: string; nProbs: number }) {
+      if (!byFile.has(opts.modelFilename)) return null;
+      await facade.load(opts.modelFilename);
+      return loaded.get(opts.modelFilename)!.nextTokenProbs(messages, opts);
+    },
     async generate(o: any): Promise<string> {
       if (!current) throw new Error("--installed: generate before any load");
       onUse(byFile.get(current)!.id);
@@ -629,6 +650,17 @@ async function main() {
       return gen0(o);
     };
   }
+  // Route gate (GATEFID): only with BOAR_ROUTE_GATE=1 and an engine that offers it; one other/route-gate event per call.
+  const gate0 = (engine as any).nextTokenProbs?.bind(engine);
+  if (gate0 && gateEnabled())
+    (engine as any).nextTokenProbs = async (messages: any[], opts: any) => {
+      if (!cli.installed && guard.check()) return null;
+      const t = performance.now();
+      const r = await gate0(messages, opts);
+      events.push({ tMs: at(), type: "other", kind: "route-gate", origin: "adapter", promptTokens: r?.promptTokens ?? null, top: gateTop(r?.probs), ms: round1(performance.now() - t) } as any);
+      return r?.probs ?? null;
+    };
+  else delete (engine as any).nextTokenProbs;
   const records: any[] = [];
   const answerer = A.createAnswerer({
     engine,
