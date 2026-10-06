@@ -25,7 +25,7 @@ while [[ $# -gt 0 ]]; do
     --requests) REQ="$2"; shift 2 ;;
     --out) OUT="$2"; shift 2 ;;
     --ids) IDS="$2"; shift 2 ;;
-    --threads|--timeout-ms|--token-events-max|--backend|--server-bin|--deep-model|--dump-prompts|--installed) EXTRA+=("$1" "$2"); shift 2 ;;
+    --threads|--timeout-ms|--token-events-max|--backend|--server-bin|--deep-model|--dump-prompts|--installed|--places) EXTRA+=("$1" "$2"); shift 2 ;;
     --event-source-text) EXTRA+=("$1"); shift ;;
     --parallel) PAR="$2"; shift 2 ;;
     *) echo "run.sh: unknown argument $1" >&2; exit 2 ;;
@@ -54,7 +54,7 @@ if [[ -n "$PAR" ]]; then
   RUNNER="bash $BE/parallel.sh $PAR $RUNNER"
 fi
 set +e
-ssh -n "$HOST" "bash -lc 'cd ~/$DST && ${BOAR_EVAL_PACK_DIRS:+BOAR_EVAL_PACK_DIRS=$BOAR_EVAL_PACK_DIRS} ${BOAR_EVAL_SQL_COUNT:+BOAR_EVAL_SQL_COUNT=$BOAR_EVAL_SQL_COUNT} ${BOAR_ROUTE_GATE:+BOAR_ROUTE_GATE=$BOAR_ROUTE_GATE} ${BOAR_DETECTOR:+BOAR_DETECTOR=$BOAR_DETECTOR} ${BOAR_DETECTOR_URL:+BOAR_DETECTOR_URL=$BOAR_DETECTOR_URL} ${BOAR_DETECTOR_HEAD:+BOAR_DETECTOR_HEAD=$BOAR_DETECTOR_HEAD} ${EXPO_PUBLIC_BOAR_PERF:+EXPO_PUBLIC_BOAR_PERF=$EXPO_PUBLIC_BOAR_PERF} HEAVY_CLASS=${HEAVY_CLASS:-short} ~/boar/bin/heavy Kiln $RUNNER $ARGS > $REMOTE/run.log 2>&1'"
+ssh -n "$HOST" "bash -lc 'cd ~/$DST && ${BOAR_EVAL_PACK_DIRS:+BOAR_EVAL_PACK_DIRS=$BOAR_EVAL_PACK_DIRS} ${BOAR_EVAL_SQL_COUNT:+BOAR_EVAL_SQL_COUNT=$BOAR_EVAL_SQL_COUNT} ${BOAR_ROUTE_GATE:+BOAR_ROUTE_GATE=$BOAR_ROUTE_GATE} ${BOAR_DETECTOR:+BOAR_DETECTOR=$BOAR_DETECTOR} ${BOAR_DETECTOR_URL:+BOAR_DETECTOR_URL=$BOAR_DETECTOR_URL} ${BOAR_DETECTOR_HEAD:+BOAR_DETECTOR_HEAD=$BOAR_DETECTOR_HEAD} ${BOAR_KV_TYPE:+BOAR_KV_TYPE=$BOAR_KV_TYPE} ${EXPO_PUBLIC_BOAR_PERF:+EXPO_PUBLIC_BOAR_PERF=$EXPO_PUBLIC_BOAR_PERF} HEAVY_CLASS=${HEAVY_CLASS:-short} ~/boar/bin/heavy Kiln $RUNNER $ARGS > $REMOTE/run.log 2>&1'"
 RC=$?
 set -e
 scp -q "$HOST:$DST/$REMOTE/run.log" "$LOG" || true

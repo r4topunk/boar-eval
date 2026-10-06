@@ -13,15 +13,16 @@ export function cleanEnv() {
 }
 
 /**
- * @param {{ prompt: string, systemPrompt: string, model: string, tools: string[], jsonSchema?: object, timeoutMs?: number, maxBudgetUsd?: number }} o
+ * @param {{ prompt: string, systemPrompt: string, model: string, tools: string[], jsonSchema?: object, timeoutMs?: number, maxBudgetUsd?: number, effort?: string }} o
  * @returns {Promise<{ ok: boolean, json?: any, toolCalls: Array<{ name: string, input: any }>, stderr: string, wallMs: number, error?: string }>}
  */
-export function runClaude({ prompt, systemPrompt, model, tools, jsonSchema, timeoutMs = 300_000, maxBudgetUsd = 1 }) {
+export function runClaude({ prompt, systemPrompt, model, tools, jsonSchema, timeoutMs = 300_000, maxBudgetUsd = 1, effort }) {
   const cwd = mkdtempSync(join(tmpdir(), "boar-eval-claude-"));
   const toolList = tools.join(",");
   const argv = [
     "-p", prompt,
     "--model", model,
+    ...(effort ? ["--effort", effort] : []),
     "--system-prompt", systemPrompt,
     "--tools", toolList,
     ...(tools.length ? ["--allowedTools", toolList] : []),

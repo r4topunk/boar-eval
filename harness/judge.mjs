@@ -19,7 +19,9 @@ const REPO = join(HERE, "..");
 const LIB = process.env.BOAR_EVAL_LIB ?? join(REPO, "scorers", "vendor", "eval-lib");
 const { cleanEnv, isRateLimited, logSpend, runClaude, sleep, totalSpend } = await import(join(LIB, "claude-cli.mjs"));
 const { JUDGE_SYSTEM, VERDICT_SCHEMA, blind, firstOrders, judgePrompt, mapVerdict } = await import(join(LIB, "judge-core.mjs"));
-const JUDGE_VERSION = "judge.v1";
+// --effort <level> (opt-in): separate judge version judge.v1-<level>; never compare it with judge.v1 numbers.
+const JUDGE_EFFORT = process.argv.includes("--effort") ? process.argv[process.argv.indexOf("--effort") + 1] : undefined;
+const JUDGE_VERSION = JUDGE_EFFORT ? `judge.v1-${JUDGE_EFFORT === "medium" ? "med" : JUDGE_EFFORT}` : "judge.v1";
 
 const a = process.argv.slice(2);
 const get = (k, d) => (a.includes(k) ? a[a.indexOf(k) + 1] : d);
@@ -89,7 +91,7 @@ for (const id of ids) {
     const boarIsA = order === "boarA";
     const [answerA, answerB] = boarIsA ? [blind(tr.answer.text), blind(ref[id].answer)] : [blind(ref[id].answer), blind(tr.answer.text)];
     const r = await runClaude({ prompt: judgePrompt({ question: q.question, notes, answerA, answerB }), systemPrompt: JUDGE_SYSTEM,
-                                model: judgeModel, tools: [], jsonSchema: VERDICT_SCHEMA, timeoutMs: 180_000 });
+                                model: judgeModel, effort: JUDGE_EFFORT, tools: [], jsonSchema: VERDICT_SCHEMA, timeoutMs: 180_000 });
     logSpend(SPEND, `boar-eval-judge:${system}`, r);
     if (isRateLimited(r)) { console.error(`RATE LIMITED at ${id}/${order}: ${r.error ?? r.stderr}. Stopped; rerun resumes.`); process.exit(3); }
     const verdict = r.json?.structured_output; const ok = r.ok && verdict != null;
