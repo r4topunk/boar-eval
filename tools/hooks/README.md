@@ -1,0 +1,3 @@
+Blocks commits that stage blind plaintext: paths under `blind/`, `questions.v03+*.jsonl`, `refs/refs*.jsonl`, `refs/web__*.jsonl`, `refs/raw/`, or any added line carrying a v0.3 item (`"id": "v03-…-NN"` + `"question"`; format-example ids 98/99 exempt).
+Install once per clone: `git config core.hooksPath tools/hooks` (done 2026-10-07 in boar-eval and boar-rnd; the same file lives in rnd/tools/hooks/).
+Test 2026-10-07 (fake one-line item, staged then removed): boar-eval `git add -f bench/v0.3/questions.v03.jsonl && git commit` → `BLOCKED blind plaintext: bench/v0.3/questions.v03.jsonl` (exit 1); same line in `scratch-hooktest/fake.txt` → `BLOCKED: v0.3 item line staged` (exit 1); id `v03-explanation-98` → exit 0; rnd: both block cases reproduced (exit 1).

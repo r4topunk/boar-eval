@@ -16,3 +16,10 @@ bench/v0.2/questions.v02-new.jsonl
 bench/v0.2/refs/refs.jsonl
 bench/v0.2/refs/*.new.jsonl
 runs/e3/
+
+# v0.3 held-out plaintext lives in /Users/r4to/Script/boar/blind/bench-v03/live/v0.3 (spec R1/R2: no v0.3 plaintext in any git repo)
+bench/v0.3/*.jsonl
+bench/v0.3/refs/*.jsonl
+!bench/v0.3/refs/MANIFEST*.jsonl
+bench/v0.3/refs/raw/
+blind/
