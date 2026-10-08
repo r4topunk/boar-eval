@@ -397,7 +397,7 @@ async function makeServerEngine(modelPath: string, fileName: string, seed: numbe
   const external = cli.serverUrl?.replace(/\/$/, "");
   const port = external ? 0 : await freePort();
   const base = external ?? `http://127.0.0.1:${port}`;
-  const args = ["-m", modelPath, "-t", String(cli.threads), "-tb", String(cli.threads), "-c", "4096", "-ngl", "0", "-np", "1", "--jinja",
+  const args = ["-m", modelPath, "-t", String(cli.threads), "-tb", String(cli.threads), "-c", process.env.BOAR_SERVER_CTX ?? "4096", "-ngl", "0", "-np", "1", "--jinja",
                 "--no-webui", "--cache-ram", "0", "--reasoning-format", "deepseek", "--host", "127.0.0.1", "--port", String(port),
                 ...(process.env.BOAR_KV_TYPE ? ["--cache-type-k", process.env.BOAR_KV_TYPE, "--cache-type-v", process.env.BOAR_KV_TYPE] : [])]; // KVQ8 arm: KV cache type (unset = llama-server default f16)
   const logPath = `${cli.out!.replace(/\.jsonl$/, "")}.server.log`;
