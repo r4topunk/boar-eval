@@ -34,6 +34,14 @@ describe("request bodies", () => {
     expect(body).toMatchObject({ max_tokens: 768, temperature: 0.7, seed: 7, thinking_budget_tokens: 256, reasoning_budget_message: THINKING_BUDGET_MESSAGE });
     expect(body).not.toHaveProperty("chat_template_kwargs");
   });
+  it("chat: BOAR_THINK_KWARG=1 asks a thinking-off-by-default template (Gemma 4) to think, only with a budget", () => {
+    process.env.BOAR_THINK_KWARG = "1";
+    try {
+      expect(requestFor({ messages, nPredict: 512, thinkingBudget: 256 }, undefined, 7).body).toMatchObject({ chat_template_kwargs: { enable_thinking: true }, thinking_budget_tokens: 256 });
+      expect(requestFor({ messages, nPredict: 512 }, undefined, 7).body).not.toHaveProperty("chat_template_kwargs");
+      expect(requestFor({ messages, nPredict: 512, enableThinking: false, thinkingBudget: 256 }, undefined, 7).body).toMatchObject({ chat_template_kwargs: { enable_thinking: false } });
+    } finally { delete process.env.BOAR_THINK_KWARG; }
+  });
   it("request temperature overrides the engine's; engine's overrides the default", () => {
     expect(requestFor({ messages, temperature: 0.2 }, 0, 1).body.temperature).toBe(0);
     expect(requestFor({ messages, temperature: 0.2 }, undefined, 1).body.temperature).toBe(0.2);

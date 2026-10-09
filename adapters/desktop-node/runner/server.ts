@@ -44,7 +44,10 @@ export function requestFor(o: GenOpts, temp: number | undefined, seed: number): 
         // b11010 enforces this per request (server-common.cpp: thinking_budget_tokens -> reasoning budget sampler) when
         // the template exposes thinking tags, forcing the end tag like llama.rn does. Otherwise only the flag catches it.
         ...(budget ? { thinking_budget_tokens: budget, reasoning_budget_message: THINKING_BUDGET_MESSAGE } : {}),
-        ...(o.enableThinking === false ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+        ...(o.enableThinking === false ? { chat_template_kwargs: { enable_thinking: false } }
+          // BOAR_THINK_KWARG=1 (GEMMATHINK): templates whose default is thinking OFF (Gemma 4) need the explicit kwarg to
+          // think at all; Qwen3 templates default ON, so the frozen Qwen arms never set it (request bodies unchanged).
+          : budget && process.env.BOAR_THINK_KWARG === "1" ? { chat_template_kwargs: { enable_thinking: true } } : {}),
       },
     };
   }
