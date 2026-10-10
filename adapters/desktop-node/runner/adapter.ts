@@ -148,6 +148,9 @@ process.env.BOAR_APP_GPU = cli.gpu ? "1" : process.env.BOAR_APP_GPU ?? "1"; // e
 const MODELS: Record<string, { file: string; sha256: string }> = {
   "qwen2.5-1.5b-instruct-q4km": { file: "Qwen2.5-1.5B-Instruct-Q4_K_M.gguf", sha256: "1adf0b11065d8ad2e8123ea110d1ec956dab4ab038eab665614adba04b6c3370" },
   "qwen3-4b-instruct-2507-q4km": { file: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf", sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597" },
+  // THINK4B: the thinking twin of the Android default (unsloth/Qwen3-4B-Thinking-2507-GGUF @ f40adb104d, Apache-2.0; rnd/kiln/MODELS.md).
+  // Its template always opens <think>; the fast tier's budget (FAST_THINKING_BUDGET) is enforced by llama-server (--backend server).
+  "qwen3-4b-thinking-2507-q4km": { file: "Qwen3-4B-Thinking-2507-Q4_K_M.gguf", sha256: "ddd52e18200baab281c5c46f70d544ce4d4fe4846eab1608f2fff48a64554212" },
   // Anvil card gemma4-e4b-reader-android; sha256 = the app catalog's (manifest.ts gemma-4-e4b-it-q4_0).
   "gemma-4-e4b-it-q4_0": { file: "gemma-4-E4B-it-qat-Q4_0.gguf", sha256: "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee" },
   // Anvil card maple-20b-a1b-fast-reader (QUEUE #15): deepgrove/maple-preview-GGUF @ f5466f918e. Arch `maple` needs
@@ -174,6 +177,12 @@ if (argv.includes("--print-model")) {
 }
 
 const ADAPTER_CATALOG: Record<string, Record<string, unknown>> = {
+  // THINK4B: shaped like the Android default (roles general + fast, answerTier default), so the fast tier picks it.
+  "qwen3-4b-thinking-2507-q4km": {
+    id: "qwen3-4b-thinking-2507-q4km", kind: "llm", label: "Qwen3-4B-Thinking-2507 (Q4_K_M)",
+    filename: "models/qwen3-4b-thinking-2507-q4km.gguf", sizeBytes: 2497281152, answerTier: "default",
+    capabilities: { roles: ["general", "fast"], usesChatTemplate: true },
+  },
   "maple-preview-tq2_0-head-q4k": {
     id: "maple-preview-tq2_0-head-q4k", kind: "llm", label: "Maple-Preview 20B-A1B (TQ2_0, Q4_K head)",
     filename: "models/maple-preview-tq2_0-head-q4k.gguf", sizeBytes: 5901782560, answerTier: "default",
