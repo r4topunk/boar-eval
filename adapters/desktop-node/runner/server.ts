@@ -24,7 +24,21 @@ export function maxTokensFor(o: GenOpts) {
 
 /** Sampler identical to the node path: request override, else the engine's, else 0.7; top_k 40, top_p 0.95, min_p 0.05. */
 export function samplerFor(o: GenOpts, temp: number | undefined, seed: number) {
-  return { temperature: temp ?? o.temperature ?? 0.7, top_k: 40, top_p: 0.95, min_p: 0.05, seed };
+  return { temperature: temp ?? o.temperature ?? 0.7, top_k: 40, top_p: 0.95, min_p: 0.05, seed, ...samplerOverride() };
+}
+/**
+ * DEEPSAMP: BOAR_SAMPLER_JSON='{"temperature":1,"top_k":20,"min_p":0,"presence_penalty":1.5}' overrides sampler fields on
+ * the server backend only (frozen arms never set it; an explicit per-item temperature 0 for health stays 0 unless overridden).
+ * The adapter records the override in versions["sampler.override"].
+ */
+export function samplerOverride(): Record<string, number> {
+  const raw = process.env.BOAR_SAMPLER_JSON;
+  if (!raw) return {};
+  const o = JSON.parse(raw) as Record<string, unknown>;
+  const allowed = ["temperature", "top_k", "top_p", "min_p", "presence_penalty", "repetition_penalty", "frequency_penalty"];
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(o)) { if (!allowed.includes(k) || typeof v !== "number") throw new Error(`BOAR_SAMPLER_JSON: bad field ${k}`); out[k] = v; }
+  return out;
 }
 
 /** POST /v1/chat/completions body (o.messages) or POST /completion body (o.prompt). */

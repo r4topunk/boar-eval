@@ -778,6 +778,7 @@ async function main() {
     persona: persona.id,
     "persona.sha256": personaSha,
     ...(patchSha ? { "engine.patch.sha256": patchSha } : {}),
+    ...(process.env.BOAR_SAMPLER_JSON ? { "sampler.override": process.env.BOAR_SAMPLER_JSON } : {}),
     ...(cli.places.length ? { places: cli.places.map((p) => p.split("/").pop()).join(",") } : {}),
     ...(ITEM_LOCATIONS ? { "item.locations.sha256": createHash("sha256").update(readFileSync(process.env.BOAR_ITEM_LOCATIONS!)).digest("hex") } : {}),
     ...(shard ? { parallel: String(shard.n), "parallel.timing": PARALLEL ? "invalid (null; raw in other/timing-raw)" : "valid" } : {}),

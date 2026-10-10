@@ -228,3 +228,19 @@ describe("model guard (--deep-model: the backend holds one GGUF)", () => {
     expect(g.check()).toBeNull();
   });
 });
+
+describe("samplerOverride (DEEPSAMP)", () => {
+  it("is empty by default and merges allowed numeric fields from BOAR_SAMPLER_JSON", async () => {
+    const { samplerFor, samplerOverride } = await import("./server");
+    delete process.env.BOAR_SAMPLER_JSON;
+    expect(samplerOverride()).toEqual({});
+    expect(samplerFor({ messages: [] } as any, undefined, 7)).toEqual({ temperature: 0.7, top_k: 40, top_p: 0.95, min_p: 0.05, seed: 7 });
+    process.env.BOAR_SAMPLER_JSON = JSON.stringify({ temperature: 1, top_k: 20, min_p: 0, presence_penalty: 1.5 });
+    try {
+      expect(samplerFor({ messages: [] } as any, undefined, 7)).toEqual({ temperature: 1, top_k: 20, top_p: 0.95, min_p: 0, presence_penalty: 1.5, seed: 7 });
+      process.env.BOAR_SAMPLER_JSON = JSON.stringify({ mirostat: 2 });
+      expect(() => samplerOverride()).toThrow(/bad field/);
+    } finally { delete process.env.BOAR_SAMPLER_JSON; }
+  });
+});
+
