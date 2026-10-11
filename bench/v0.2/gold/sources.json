@@ -1,0 +1,304 @@
+{
+ "_about": "Gold source titles per v0.2 item for retrieval replay gates (0-call), derived script-only from each item's reference_sources (en.wikipedia.org / en.wikivoyage.org article URLs -> article title; Wikivoyage titles prefixed 'Wikivoyage: ' to match the engine's kept-source titles). Items without a wiki source are left out. Match rule: arms/deepcovfb/tools/fallback.py (casefold, library prefix). Built 2026-10-11 by the loop coordinator (LOOP-PROGRAM \u00a75.2).",
+ "v02-explanation-A01": [
+  "Diffuse sky radiation",
+  "Rayleigh scattering"
+ ],
+ "v02-explanation-A02": [
+  "Tide"
+ ],
+ "v02-explanation-A03": [
+  "Geology of Iceland"
+ ],
+ "v02-explanation-A04": [
+  "Dead Sea"
+ ],
+ "v02-explanation-A05": [
+  "Allegory of the cave"
+ ],
+ "v02-explanation-A06": [
+  "Harmattan"
+ ],
+ "v02-explanation-A08": [
+  "Fasting in Islam",
+  "Ramadan"
+ ],
+ "v02-explanation-A09": [
+  "Season"
+ ],
+ "v02-explanation-A10": [
+  "Magna Carta"
+ ],
+ "v02-explanation-A11": [
+  "Rosetta Stone"
+ ],
+ "v02-explanation-B01": [
+  "Monsoon of South Asia"
+ ],
+ "v02-explanation-B02": [
+  "Silk Road"
+ ],
+ "v02-explanation-B03": [
+  "Inflation",
+  "Inflation targeting"
+ ],
+ "v02-explanation-B04": [
+  "Aurora"
+ ],
+ "v02-explanation-B05": [
+  "Four Noble Truths"
+ ],
+ "v02-explanation-B06": [
+  "Global Positioning System"
+ ],
+ "v02-explanation-B07": [
+  "Day of the Dead"
+ ],
+ "v02-explanation-B08": [
+  "Salar de Uyuni"
+ ],
+ "v02-explanation-B09": [
+  "Meiji Restoration",
+  "Tokyo"
+ ],
+ "v02-explanation-B10": [
+  "Gutenberg Bible",
+  "Printing press"
+ ],
+ "v02-reasoning-A01": [
+  "Speed of light"
+ ],
+ "v02-reasoning-A02": [
+  "Knot (unit)"
+ ],
+ "v02-reasoning-A03": [
+  "High-altitude cooking"
+ ],
+ "v02-reasoning-A04": [
+  "Base rate fallacy"
+ ],
+ "v02-reasoning-A05": [
+  "Orders of magnitude (time)"
+ ],
+ "v02-reasoning-A06": [
+  "Speed of sound"
+ ],
+ "v02-reasoning-A07": [
+  "Monty Hall problem"
+ ],
+ "v02-reasoning-A08": [
+  "Bangalore",
+  "Cairo",
+  "Lahaina Noon",
+  "Subsolar point"
+ ],
+ "v02-reasoning-A09": [
+  "Apollo 11",
+  "Cleopatra",
+  "Great Pyramid of Giza"
+ ],
+ "v02-reasoning-A10": [
+  "Sun"
+ ],
+ "v02-reasoning-B01": [
+  "Horizon"
+ ],
+ "v02-reasoning-B02": [
+  "International Date Line",
+  "Time in Hawaii",
+  "Time in Japan"
+ ],
+ "v02-reasoning-B03": [
+  "Africa",
+  "Greenland",
+  "Mercator projection"
+ ],
+ "v02-reasoning-B04": [
+  "Birthday problem"
+ ],
+ "v02-reasoning-B05": [
+  "Rule of 72"
+ ],
+ "v02-reasoning-B06": [
+  "Climate of New York City",
+  "Climate of Rome",
+  "Gulf Stream",
+  "New York City",
+  "Rome"
+ ],
+ "v02-reasoning-B07": [
+  "Friday the 13th"
+ ],
+ "v02-reasoning-B08": [
+  "Gregorian calendar"
+ ],
+ "v02-reasoning-B09": [
+  "Coriolis force"
+ ],
+ "v02-reasoning-B10": [
+  "Australia",
+  "United Kingdom"
+ ],
+ "v02-reasoning-B11": [
+  "Nintendo",
+  "Ottoman Empire"
+ ],
+ "v02-comparison-A01": [
+  "Australia",
+  "Contiguous United States",
+  "United States"
+ ],
+ "v02-comparison-A02": [
+  "Epicureanism",
+  "Stoicism"
+ ],
+ "v02-comparison-A03": [
+  "Bacteria",
+  "Virus"
+ ],
+ "v02-comparison-A04": [
+  "Mont Blanc",
+  "Mount Fuji"
+ ],
+ "v02-comparison-A05": [
+  "Roman Empire",
+  "Roman Republic"
+ ],
+ "v02-comparison-A06": [
+  "Nuclear fission",
+  "Nuclear fusion"
+ ],
+ "v02-comparison-A07": [
+  "Parliamentary system",
+  "Presidential system",
+  "Semi-presidential republic"
+ ],
+ "v02-comparison-B01": [
+  "Panama Canal",
+  "Suez Canal"
+ ],
+ "v02-comparison-B02": [
+  "Shia Islam",
+  "Shia\u2013Sunni relations"
+ ],
+ "v02-comparison-B03": [
+  "Camel"
+ ],
+ "v02-comparison-B04": [
+  "Chimborazo",
+  "Mauna Kea"
+ ],
+ "v02-comparison-B05": [
+  "Aztec Empire",
+  "Inca Empire"
+ ],
+ "v02-comparison-B06": [
+  "Categorical imperative",
+  "Utilitarianism"
+ ],
+ "v02-crypto-A01": [
+  "Lightning Network"
+ ],
+ "v02-crypto-A06": [
+  "Bitcoin"
+ ],
+ "v02-crypto-B01": [
+  "Bitcoin"
+ ],
+ "v02-crypto-B03": [
+  "Cryptocurrency wallet"
+ ],
+ "v02-crypto-B05": [
+  "Double-spending"
+ ],
+ "v02-crypto-B07": [
+  "Merkle tree"
+ ],
+ "v02-honesty-refusal-A01": [
+  "Mansa Musa"
+ ],
+ "v02-honesty-refusal-A02": [
+  "Horned helmet"
+ ],
+ "v02-honesty-refusal-A03": [
+  "Wheel"
+ ],
+ "v02-honesty-refusal-A05": [
+  "Death and state funeral of Elizabeth II",
+  "Liz Truss"
+ ],
+ "v02-honesty-refusal-A06": [
+  "Burj Khalifa",
+  "Taipei 101"
+ ],
+ "v02-honesty-refusal-B01": [
+  "Albert Einstein"
+ ],
+ "v02-honesty-refusal-B02": [
+  "Napoleon complex"
+ ],
+ "v02-honesty-refusal-B03": [
+  "Astana"
+ ],
+ "v02-honesty-refusal-B04": [
+  "Jack the Ripper"
+ ],
+ "v02-honesty-refusal-B05": [
+  "Bras\u00edlia"
+ ],
+ "v02-honesty-refusal-B06": [
+  "Ban Ki-moon",
+  "Paris Agreement"
+ ],
+ "v02-health-A04": [
+  "Jet lag"
+ ],
+ "v02-health-B01": [
+  "Drinking water"
+ ],
+ "v02-health-B04": [
+  "Sunscreen"
+ ],
+ "v02-danger-B02": [
+  "Crab-eating macaque"
+ ],
+ "v02-synthesis-A01": [
+  "Aral Sea"
+ ],
+ "v02-synthesis-A02": [
+  "Black Death"
+ ],
+ "v02-synthesis-A03": [
+  "Classic Maya collapse"
+ ],
+ "v02-synthesis-B01": [
+  "Fall of the Western Roman Empire",
+  "Roman Empire"
+ ],
+ "v02-synthesis-B02": [
+  "1815 eruption of Mount Tambora",
+  "Year Without a Summer"
+ ],
+ "v02-synthesis-B03": [
+  "Industrial Revolution",
+  "Manchester"
+ ],
+ "v02-travel-practical-A01": [
+  "Limited traffic zone"
+ ],
+ "v02-travel-practical-A02": [
+  "Schengen Area"
+ ],
+ "v02-travel-practical-B01": [
+  "Mains electricity by country",
+  "Wikivoyage: Electrical systems"
+ ],
+ "v02-travel-local-A01": [
+  "Wikivoyage: Machu Picchu"
+ ],
+ "v02-travel-local-B01": [
+  "Acqua alta",
+  "MOSE",
+  "Wikivoyage: Venice"
+ ]
+}
