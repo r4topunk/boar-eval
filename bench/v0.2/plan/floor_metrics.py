@@ -7,17 +7,23 @@ Outputs (each with a two-level bootstrap 95% CI: items, then runs within item):
   above_min  = Σ (S − 1) / Σ (R − 1)                                        (rubric minimum removed)
   above_decl = (raw − D) / (1 − D), D = always-decline ratio                (D from --decline-ratio, else measured
                                                                             on this run set's own declined answers)
-Mean rubric = mean of correctness, completeness, usefulness; both A/B orders averaged (judge-core convention)."""
-import argparse, json, collections, numpy as np
+Mean rubric = mean of correctness, completeness, usefulness; both A/B orders averaged (judge-core convention).
+Fail-closed options (default output unchanged; the "n judged = X of n planned = Y" line goes to stderr):
+  --floor-missing  items planned (--ids, else every item seen in a trace) but not judged in a run are scored at the rubric floor
+                   (1 on each 1-5 dimension, FLOOR below) instead of being dropped; the reference side is imputed from the other runs'
+                   judgments of the same item, else from the mean reference score. Errored/missing answers thus count against the arm.
+  --strict         exit 1 (after printing) when n judged < n planned and --floor-missing is not given."""
+import argparse, json, collections, sys, numpy as np
 K = ("correctness", "completeness", "usefulness")
 mr = lambda s: sum(s[k] for k in K) / 3
+FLOOR = 1.0  # rubric minimum on the 1-5 scale (judge-core RUBRIC; same constant as the "above_min" metric's "- 1")
 ap = argparse.ArgumentParser(); ap.add_argument("--runs", nargs="+", required=True); ap.add_argument("--dir", default=".")
-ap.add_argument("--decline-ratio", type=float); ap.add_argument("--ids"); ap.add_argument("--seed", type=int, default=11); ap.add_argument("--B", type=int, default=2000); ap.add_argument("--questions", help="questions jsonl with a category per id: enables the stratified bootstrap (plan default)")
+ap.add_argument("--decline-ratio", type=float); ap.add_argument("--ids"); ap.add_argument("--seed", type=int, default=11); ap.add_argument("--B", type=int, default=2000); ap.add_argument("--floor-missing", action="store_true"); ap.add_argument("--strict", action="store_true"); ap.add_argument("--questions", help="questions jsonl with a category per id: enables the stratified bootstrap (plan default)")
 a = ap.parse_args()
 keep = set(open(a.ids).read().split()) if a.ids else None
-per_run = []; decl_scores = []; ref_all = []
+per_run = []; decl_scores = []; ref_all = []; seen = set()
 for run in a.runs:
-    T = {json.loads(l)["itemId"]: json.loads(l) for l in open(f"{a.dir}/{run}.traces.jsonl")}
+    T = {json.loads(l)["itemId"]: json.loads(l) for l in open(f"{a.dir}/{run}.traces.jsonl")}; seen |= set(T)
     J = collections.defaultdict(list)
     for l in open(f"{a.dir}/{run}.judgments.jsonl"):
         r = json.loads(l)
@@ -30,6 +36,20 @@ for run in a.runs:
         if q in T and T[q]["answer"].get("declined"): decl_scores.append(s)
     per_run.append(d)
 items = sorted(set.intersection(*[set(d) for d in per_run]))
+planned = sorted(keep) if keep else sorted(seen | set().union(*[set(d) for d in per_run]))
+print(f"n judged = {len(items)} of n planned = {len(planned)}", file=sys.stderr)
+if len(items) < len(planned):
+    print("WARN not judged in every run (" + ("scored at the rubric floor" if a.floor_missing else "dropped") + "): " + ",".join(q for q in planned if q not in items), file=sys.stderr)
+    if a.strict and not a.floor_missing: sys.exit(1)
+if a.floor_missing and len(items) < len(planned):
+    mref = float(np.mean(ref_all)) if ref_all else float("nan"); cells = 0
+    for d in per_run:
+        for q in planned:
+            if q in d: continue
+            oth = [e[q][1] for e in per_run if q in e]
+            d[q] = (FLOOR, float(np.mean(oth)) if oth else mref); cells += 1
+    print(f"floor-missing: {cells} run-item cells scored at floor {FLOOR}", file=sys.stderr)
+    items = planned
 S = np.array([[d[q][0] for q in items] for d in per_run]); R = np.array([[d[q][1] for q in items] for d in per_run])
 D = a.decline_ratio if a.decline_ratio is not None else (np.mean(decl_scores) / np.mean(ref_all) if decl_scores else float("nan"))
 def metrics(s, r):

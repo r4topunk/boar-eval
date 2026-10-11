@@ -4,10 +4,13 @@
 // draw, verdict mapping and the CLI call are the vendored eval lib (scorers/vendor/eval-lib); the loop and row
 // fields follow rnd/bench/judge/judge_bench.mjs (sha256 7bc91413…). Rows are what scorers/score.py reads.
 // Any API error or rate limit stops the run (no retry); rerunning resumes (done = ok rows already in --out).
-// Venue-list items are not judged (OSM scores them). Errored traces are skipped.
+// Venue-list items are not judged (OSM scores them).
+// Errored traces (t.error) are dropped with a WARN naming the count (FAILCLOSED-2026-10-11); --strict makes that (and any id without a trace or
+// reference) exit 5 before any call; --floor-errored keeps them and appends, without any LLM call, a floor-score row per order (boar 1/1/1 on the
+// 1-5 rubric, winner "ref", reference scores imputed from this file's judged rows, fields error/floorScored/refImputed) so the item stays in the ratio.
 //
 // Usage: node harness/judge.mjs --traces T.jsonl --out J.jsonl [--bench DIR] [--refs FILE] [--ids a,b] [--limit CALLS]
-//          [--seed 7] [--gap-ms 5000] [--judge-model opus] [--system NAME] [--dry-run]
+//          [--seed 7] [--gap-ms 5000] [--judge-model opus] [--system NAME] [--dry-run] [--floor-errored] [--strict]
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -62,20 +65,30 @@ if (refManifest?.refs_jsonl_sha256 && refManifest.refs_jsonl_sha256 !== refsSha)
 if (refManifest?.questions_sha256 && refManifest.questions_sha256 !== qSha) throw new Error("questions sha mismatch vs references MANIFEST");
 
 const questions = Object.fromEntries(readJsonl(qPath).map((q) => [q.id, q]));
-const traces = {};
-for (const t of readJsonl(tracesPath)) if (!t.error) traces[t.itemId] = t; // last trace per item wins
+const FLOOR_ERRORED = a.includes("--floor-errored"); const STRICT = a.includes("--strict");
+const traces = {}; const erroredIds = new Set();
+for (const t of readJsonl(tracesPath)) { // last trace per item wins
+  if (t.error) { if (FLOOR_ERRORED) traces[t.itemId] = t; else if (!traces[t.itemId]) erroredIds.add(t.itemId); } // without the flag an earlier ok trace still stands (as before)
+  else { erroredIds.delete(t.itemId); traces[t.itemId] = t; }
+}
 const ref = Object.fromEntries(readJsonl(refPath).filter((r) => r.ok).map((r) => [r.id, r]));
-const system = get("--system", `${Object.values(traces)[0]?.engine.arm ?? "system"}@${Object.values(traces)[0]?.engine.commit ?? "?"}`);
+const t0r = Object.values(traces).find((t) => !t.error) ?? Object.values(traces)[0];
+const system = get("--system", `${t0r?.engine?.arm ?? "system"}@${t0r?.engine?.commit ?? "?"}`);
 const onlyIds = get("--ids") ? new Set(get("--ids").split(",")) : null;
 let ids = Object.keys(questions).filter((id) => questions[id].grading?.type !== "venue-list" && (!onlyIds || onlyIds.has(id)));
+const droppedErrored = ids.filter((id) => erroredIds.has(id) && !FLOOR_ERRORED && ref[id]);
+if (droppedErrored.length) console.warn(`WARN dropped ${droppedErrored.length} errored traces (item left out of the ratio; use --floor-errored to score at the floor): ${droppedErrored.join(",")}`);
 const skipped = ids.filter((id) => !traces[id] || !ref[id]);
+if (STRICT && (droppedErrored.length || skipped.length)) { console.error(`STRICT: ${droppedErrored.length} errored traces dropped, ${skipped.length} ids without trace/reference; exiting before any call`); process.exit(5); }
 if (skipped.length) console.warn(`skipping ${skipped.length} ids without both a trace and a reference: ${skipped.join(",")}`);
 ids = ids.filter((id) => traces[id] && ref[id]);
 mkdirSync(dirname(resolve(out)), { recursive: true });
 const SPEND = join(REPO, "runs", "judge-spend.jsonl"); mkdirSync(dirname(SPEND), { recursive: true });
+const floorIds = FLOOR_ERRORED ? ids.filter((id) => traces[id].error) : [];
+ids = ids.filter((id) => !traces[id].error);
 const done = new Set(existsSync(out) ? readJsonl(out).filter((r) => r.ok).map((r) => `${r.queryId}|${r.order}`) : []);
 const todo = ids.flatMap((id) => ["boarA", "boarB"].map((o) => `${id}|${o}`)).filter((k) => !done.has(k));
-console.log(`judge: ${ids.length} items, ${todo.length} calls to do (${done.size} done), refs ${refsSha.slice(0, 12)}, questions ${qSha.slice(0, 12)}`);
+console.log(`judge: ${ids.length} items, ${todo.length} calls to do (${done.size} done), refs ${refsSha.slice(0, 12)}, questions ${qSha.slice(0, 12)}` + (FLOOR_ERRORED ? `, ${floorIds.length} errored items to floor-score` : ""));
 if (dryRun) process.exit(0);
 
 const cliVersion = execFileSync("claude", ["--version"], { env: cleanEnv(), encoding: "utf8" }).trim();
@@ -104,5 +117,20 @@ for (const id of ids) {
     appendFileSync(out, JSON.stringify(row) + "\n");
     console.log(`${id} ${order} ${verdict.winner}->${row.mapped.winner} ${((row.durationMs ?? 0) / 1000).toFixed(1)}s elapsed=${((Date.now() - t0) / 1000).toFixed(0)}s`);
   }
+}
+if (floorIds.length) { // errored traces: floor-score both orders, no LLM call
+  const K = ["correctness", "completeness", "usefulness"]; const real = readJsonl(out).filter((r) => r.ok && !r.floorScored);
+  if (!real.length) { console.error(`--floor-errored: no judged rows in ${out} to impute the reference side from; ${floorIds.length} errored items NOT floor-scored (the row-count check will fail)`); process.exit(6); }
+  const refMean = Object.fromEntries(K.map((k) => [k, real.reduce((x, r) => x + r.mapped.ref[k], 0) / real.length]));
+  const have = new Set(readJsonl(out).filter((r) => r.ok).map((r) => `${r.queryId}|${r.order}`)); let n = 0;
+  for (const id of floorIds) for (const order of ["boarA", "boarB"]) {
+    if (have.has(`${id}|${order}`)) continue; const tr = traces[id]; const e = tr.error;
+    const err = typeof e === "string" ? e : `${e.code ?? "error"}: ${e.message ?? JSON.stringify(e)}`;
+    const row = { queryId: id, category: questions[id].category, order, ok: true, verdict: null, mapped: { winner: "ref", boar: Object.fromEntries(K.map((k) => [k, 1])), ref: refMean },
+                  floorScored: true, refImputed: true, error: `errored trace scored at the rubric floor (1/1/1): ${err}`, system, runId: tr.runId, commit: tr.engine?.commit, arm: tr.engine?.arm,
+                  judgeModel: "none (floor)", judgeVersion: JUDGE_VERSION, seed, tracesSha256: tracesSha, refsSha256: refsSha, questionsSha256: qSha, createdAt: new Date().toISOString() };
+    appendFileSync(out, JSON.stringify(row) + "\n"); n++;
+  }
+  console.log(`floor-errored: ${n} rows for ${floorIds.length} errored items (${floorIds.join(",")})`);
 }
 console.log(`done ${out}; cumulative list-price equivalent ${totalSpend(SPEND).toFixed(2)} USD (runs/judge-spend.jsonl)`);
