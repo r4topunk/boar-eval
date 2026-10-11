@@ -44,6 +44,23 @@ describe("protocol v1", () => {
     expect(base.timing).toMatchObject({ firstVisibleMs: 2100, reasoningMs: 1200, reasoningTokens: 300 });
     expect(base.resources?.peakRssMb).toBe(3100.5);
   });
+  it("keeps route.mode and timing.retrievalMs2 (MP4B / DEEPITER) and rejects an unknown mode", () => {
+    const t = {
+      protocol: PROTOCOL_VERSION, runId: "r1", itemId: "q1", question: "q",
+      engine: { commit: "0cfd4a77", arm: "main" },
+      runtime: { adapter: "desktop-node", host: "h", model: "m", sampler: {}, versions: {} },
+      config,
+      route: { task: null, tier: "deep", outcome: "success", reasonCodes: [], mode: "multipass" },
+      retrieval: { raw: [], kept: [], dropped: [] },
+      answer: { text: "x", cited: [], shown: [], declined: false, weakSources: false },
+      timing: { ttftMs: null, totalMs: 1500, retrievalMs: null, prefillMs: 600, decodeTokPerSec: 55, promptTokens: 300, outputTokens: 6, retrievalMs2: 42.5 },
+      createdAt: "2026-10-11T03:00:00Z",
+    };
+    const p = EvalTrace.parse(t);
+    expect(p.route.mode).toBe("multipass");
+    expect(p.timing.retrievalMs2).toBe(42.5);
+    expect(EvalTrace.safeParse({ ...t, route: { ...t.route, mode: "triple" } }).success).toBe(false);
+  });
   it("accepts a reference-cli anchor trace (no device) and still requires a device object or null", () => {
     const anchor = {
       protocol: PROTOCOL_VERSION, runId: "anchors-haiku", itemId: "q1", question: "q",

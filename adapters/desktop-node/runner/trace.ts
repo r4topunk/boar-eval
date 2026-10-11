@@ -138,7 +138,7 @@ export function parseShard(s: string): { i: number; n: number } {
 }
 
 /** Latency fields of a trace's timing (counts such as promptTokens/outputTokens stay valid under parallel load). */
-export const LATENCY_FIELDS = ["ttftMs", "totalMs", "retrievalMs", "prefillMs", "decodeTokPerSec", "firstVisibleMs", "reasoningMs"] as const;
+export const LATENCY_FIELDS = ["ttftMs", "totalMs", "retrievalMs", "prefillMs", "decodeTokPerSec", "firstVisibleMs", "reasoningMs", "retrievalMs2"] as const;
 
 /**
  * Parallel mode: items share the CPU, so latency is not comparable. The latency fields become null (any latency reader

@@ -94,6 +94,8 @@ export const EvalTrace = z.object({
     reasonCodes: z.array(z.string()),
     /** Hidden reasoning went past the item's thinking budget (the app would have forced the end tag): not app-faithful. */
     thinkingBudgetExceeded: z.boolean().optional(),
+    /** Always-complete configs (desktop-node): "multipass" when the engine ran its multi-pass Deep Research, else "single". */
+    mode: z.enum(["single", "multipass"]).optional(),
   }),
   retrieval: z.object({
     /** What the retriever returned, before the engine's gates and filters. */
@@ -127,6 +129,8 @@ export const EvalTrace = z.object({
     reasoningMs: z.number().nullable().optional(),
     /** Hidden reasoning tokens over the answer's generations. */
     reasoningTokens: z.number().nullable().optional(),
+    /** Retrieval outside retrievalMs (the first search): follow-up searches (DEEPITER) or multi-pass sub-question searches. */
+    retrievalMs2: z.number().nullable().optional(),
   }),
   /** Device adapters; desktop-node only with --backend server (llama-server's peak RSS, a desktop number, not a phone one). */
   resources: z.object({ peakRssMb: z.number().nullable(), thermal: z.string().nullable(), sustainedRatio: z.number().nullable() }).nullable().default(null),

@@ -76,4 +76,10 @@ describe("parallel mode", () => {
     expect(t).toEqual({ ttftMs: null, totalMs: null, retrievalMs: null, prefillMs: null, decodeTokPerSec: null, promptTokens: 300, outputTokens: 6 });
     expect(events).toEqual([{ tMs: 0, type: "other", kind: "timing-raw", origin: "adapter", valid: false, ttftMs: 900, totalMs: 1500, retrievalMs: 80, prefillMs: 600, decodeTokPerSec: 55 }]);
   });
+  it("nulls retrievalMs2 too when present (DEEPITER / multi-pass), and adds nothing when absent", () => {
+    const events: TraceEvent[] = [];
+    expect(invalidateTiming({ retrievalMs: 80, retrievalMs2: 40, outputTokens: 6 }, events)).toEqual({ retrievalMs: null, retrievalMs2: null, outputTokens: 6 });
+    expect(events[0]).toMatchObject({ retrievalMs: 80, retrievalMs2: 40 });
+    expect("retrievalMs2" in invalidateTiming({ retrievalMs: 80 }, [])).toBe(false);
+  });
 });

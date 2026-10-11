@@ -24,7 +24,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import os from "node:os";
 import { EvalRequest, EvalTrace, PROTOCOL_VERSION } from "./protocol";
 import {
@@ -234,6 +234,11 @@ async function setupAppRetrieval(packFiles: string[]) {
   (registerHooks as any)({
     resolve: (spec: string, ctx: any, next: any) => {
       if (SHIMS[spec]) return { url: SHIMS[spec], shortCircuit: true };
+      // MP4B: orchestrator.ts's direct retrieve import goes through a re-export that logs it (app-shims/orchestrator-retrieve.mjs);
+      // the shim's "boar-eval:tree-retrieve" is the tree's own module. Nothing else imports orchestrator.ts in the runner.
+      if (spec === "boar-eval:tree-retrieve") return { url: pathToFileURL(join(ROOT, "src/rag/retrieve.ts")).href, shortCircuit: true };
+      if (/^\.\.\/rag\/retrieve(\.ts)?$/.test(spec) && String(ctx?.parentURL ?? "").endsWith("/src/services/orchestrator.ts"))
+        return { url: shim("orchestrator-retrieve.mjs"), shortCircuit: true };
       try {
         return next(spec, ctx);
       } catch (e) {
@@ -629,6 +634,10 @@ async function main() {
   let events: TraceEvent[] = [];
   let raw: SourceRef[] = [];
   let gens: Generation[] = [];
+  /** Per item: multi-pass runs (MP4B) and the ms of every retrieve after the engine's first (DEEPITER follow-ups) or inside multi-pass. */
+  let multipassRuns = 0;
+  let retrieveCalls = 0;
+  let extraRetrieveMs: number[] = [];
   const at = () => round1(performance.now() - started);
 
   const server = cli.backend === "server";
@@ -718,6 +727,39 @@ async function main() {
       return r?.probs ?? null;
     };
   else delete (engine as any).nextTokenProbs;
+  // MP4B: settings.alwaysComplete with no deep model -> planAnswer's multi-pass (decompose -> research x n -> synthesize) runs
+  // the tree's own runDeepResearch (src/services/orchestrator.ts, imported, not copied). It generates through the tree's
+  // llamaEngine singleton: its generate / hasEmbeddedChatTemplate are set, as instance properties, to this runner's engine
+  // (model guard, generation events and the sampler included). Its direct retrieve calls are logged through the resolve hook
+  // above (retrieve events with via "multipass"). Any other config: the stub below, as before.
+  const multipassWired = answerSettings.alwaysComplete === true && !deepEntry;
+  let runMultipass: (...a: any[]) => Promise<any> = async () => { throw new Error("multipass is not wired in the desktop-node adapter (alwaysComplete=false)"); };
+  if (multipassWired) {
+    LE.llamaEngine.generate = async (o: any) => {
+      const n = gens.length;
+      const text = await engine.generate(o);
+      // LlamaEngine calls onTimeout when its timer stops a stage; the runner's engine aborts the same way, so tell the orchestrator.
+      if (gens.length > n && gens.at(-1)!.timedOut) o.onTimeout?.();
+      return text;
+    };
+    LE.llamaEngine.hasEmbeddedChatTemplate = () => engine.hasEmbeddedChatTemplate();
+    (globalThis as any).__boarEvalOrchestratorRetrieve = async (real: (q: string, k: number, ...r: any[]) => Promise<ChunkLike[]>, q: string, k: number, ...rest: any[]) => {
+      const t = performance.now();
+      try {
+        const chunks = await real(q, k, ...rest);
+        raw.push(...chunks.map(sourceRef));
+        events.push({ tMs: at(), type: "retrieve", origin: "adapter", via: "multipass", query: q, k, n: chunks.length, ms: round1(performance.now() - t),
+                      sources: chunks.map(sourceRef) } as any);
+        extraRetrieveMs.push(performance.now() - t);
+        return chunks;
+      } catch (e: any) {
+        events.push({ tMs: at(), type: "retrieve", origin: "adapter", via: "multipass", query: q, k, n: 0, ms: round1(performance.now() - t), error: String(e?.message ?? e) } as any);
+        throw e;
+      }
+    };
+    const MP: any = await import(join(ROOT, "src/services/orchestrator.ts"));
+    runMultipass = async (...a: any[]) => { multipassRuns++; return MP.runDeepResearch(...a); };
+  }
   const records: any[] = [];
   const answerer = A.createAnswerer({
     engine,
@@ -729,6 +771,7 @@ async function main() {
         raw.push(...chunks.map(sourceRef));
         events.push({ tMs: at(), type: "retrieve", origin: "adapter", query: q, k, n: chunks.length, ms: round1(performance.now() - t),
                       sources: chunks.map(sourceRef) });
+        if (retrieveCalls++ > 0) extraRetrieveMs.push(performance.now() - t);
         return chunks;
       } catch (e: any) {
         events.push({ tMs: at(), type: "retrieve", origin: "adapter", query: q, k, n: 0, ms: round1(performance.now() - t), error: String(e?.message ?? e) });
@@ -745,7 +788,7 @@ async function main() {
         : deepLlm ? [llm, deepLlm] : [llm],
     // --installed: no saved pick, so the engine's default rule chooses (selectAnswerModel -> pickDefaultAnswerModel).
     getActiveModelId: async () => (cli.installed ? null : llm.id),
-    runMultipass: async () => { throw new Error("multipass is not wired in the desktop-node adapter (alwaysComplete=false)"); },
+    runMultipass,
     assemblePrompt: pure.assemblePrompt,
     assembleChatMessages: pure.assembleChatMessages,
     answerPrefix: pure.answerPromptPrefix,
@@ -795,6 +838,9 @@ async function main() {
     events = [];
     raw = [];
     gens = [];
+    multipassRuns = 0;
+    retrieveCalls = 0;
+    extraRetrieveMs = [];
     records.length = 0;
     let cited: number[] | undefined;
     let err: { code: string; message: string } | null = null;
@@ -853,7 +899,9 @@ async function main() {
       },
       config,
       route: { task: taskOf(reasonCodes), tier: res?.tier ?? null, outcome: res?.outcome ?? null, reasonCodes,
-               ...(server || gens.some((g) => g.hidden) ? { thinkingBudgetExceeded: gens.some((g) => g.hidden?.budgetExceeded) } : {}) },
+               ...(server || gens.some((g) => g.hidden) ? { thinkingBudgetExceeded: gens.some((g) => g.hidden?.budgetExceeded) } : {}),
+               // Only for always-complete configs (the only ones where multi-pass can run): other traces are unchanged.
+               ...(answerSettings.alwaysComplete === true ? { mode: multipassRuns > 0 ? ("multipass" as const) : ("single" as const) } : {}) },
       retrieval: { raw, kept, dropped: droppedOf(raw, kept) },
       answer: {
         text: res?.text ?? "",
@@ -871,6 +919,8 @@ async function main() {
         decodeTokPerSec: gen && gen.predictedMs > 0 ? +((gen.predictedTokens - 1) / (gen.predictedMs / 1000)).toFixed(2) : null,
         promptTokens: gen?.promptTokens ?? null,
         outputTokens: gens.reduce((s, g) => s + g.predictedTokens, 0),
+        // Retrieval outside the receipt's retrievalMs (the engine's first search): DEEPITER follow-ups, multi-pass sub-questions.
+        ...(extraRetrieveMs.length ? { retrievalMs2: round1(extraRetrieveMs.reduce((s, x) => s + x, 0)) } : {}),
         ...(server || gens.some((g) => g.hidden) ? hiddenTiming(gens, started) : {}),
       }, events),
       resources: server ? { peakRssMb: peakMb(gens), thermal: null, sustainedRatio: null } : null,

@@ -70,9 +70,15 @@ The backend holds the **deep** model's GGUF (e.g. `qwen3.6-35b-a3b-ud-q2kxl`). T
 
 A **model guard** tracks what the engine believes is loaded (`load(filename, meta)`; `getModelInfo` reports it). It refuses any generate unless that is the backend's file, and the item then fails with `error.code = "adapter:model-guard"`, so a fast-model or verifier call can never run silently on the deep model. Arm: `arms/deep35.criterion.md` (frozen, sha256 in `.sha256`).
 
+## Multi-pass (`settings.alwaysComplete: true`, no deep model) — MP4B
+
+`planAnswer` then takes the engine's multi-pass Deep Research (decompose → research × n → synthesize). The runner passes the tree's own `runDeepResearch` (`src/services/orchestrator.ts`, imported, not copied) as `runMultipass`. The orchestrator generates through the tree's `llamaEngine` singleton: the runner sets `llamaEngine.generate` / `hasEmbeddedChatTemplate` as instance properties to its own engine (model guard, sampler, one `other/generation` event per stage; `onTimeout` is called when a stage's generation timed out). Its direct `retrieve` import is redirected by the resolve hook to `app-shims/orchestrator-retrieve.mjs` (every export of the tree's `src/rag/retrieve.ts` unchanged, `retrieve` wrapped), so each sub-question search is a `retrieve` event with `via: "multipass"` and its chunks join `retrieval.raw`. Engine source untouched. Any other config keeps the old stub (throws).
+
+Trace fields (optional in the protocol): `route.mode` = `"multipass"` | `"single"` on always-complete configs only (absent otherwise, so other traces are unchanged); `timing.retrievalMs2` = ms of every retrieve outside the receipt's `retrievalMs` (multi-pass sub-question searches; DEEPITER follow-up searches = every `deps.retrieve` after the first), absent when there is none; nulled in parallel mode. Fidelity: the singleton's other methods (stop, KV prefix) are not wired; `stop()` during multi-pass reaches only the runner engine through answer.ts.
+
 ## Limits (same as exp-06 §4)
 
-node-llama-cpp sampler/chat template instead of llama.rn; no KV-prefix reuse; multipass (`alwaysComplete`) not wired; RAM simulated only for the engine's decisions; places only via `--places`; `item.lang` is not used (the engine detects the language from the question); the bundled "essential" corpus is always installed (`--corpus`).
+node-llama-cpp sampler/chat template instead of llama.rn; no KV-prefix reuse; RAM simulated only for the engine's decisions; places only via `--places`; `item.lang` is not used (the engine detects the language from the question); the bundled "essential" corpus is always installed (`--corpus`).
 
 ## be-ship profile (the runner behind the CUT4..CUT5 / cut 3 claim runs)
 The runs from 2026-10-03 on used a mini-only variant (route gate, learned emergency detector, KV cache type). It is merged here behind flags; defaults are unchanged. `BOAR_RUNNER_PROFILE=ship` (gate on by default; `BOAR_ROUTE_GATE=0|1` overrides), `BOAR_DETECTOR=mmbert|e5` + `BOAR_DETECTOR_URL` + `BOAR_DETECTOR_HEAD` (+ `BOAR_DETECTOR_THR`), `BOAR_KV_TYPE` (server backend). The gate is node backend only. Which run used which runner: `RUNNERS.md`. Gate code: `runner/gate.ts` (tests `gate.test.ts`).
