@@ -764,10 +764,10 @@ async function main() {
   const answerer = A.createAnswerer({
     engine,
     // The engine's only retrieval dependency, wrapped: what it returns here is retrieval.raw (before any gate).
-    retrieve: async (q: string, k: number) => {
+    retrieve: async (q: string, k: number, o?: unknown) => {
       const t = performance.now();
       try {
-        const chunks: ChunkLike[] = await Rt.retrieve(q, k);
+        const chunks: ChunkLike[] = await Rt.retrieve(q, k, o); // o: optional retrieve opts (VITALPACK-ADD: {packs}); ignored by older trees
         raw.push(...chunks.map(sourceRef));
         events.push({ tMs: at(), type: "retrieve", origin: "adapter", query: q, k, n: chunks.length, ms: round1(performance.now() - t),
                       sources: chunks.map(sourceRef) });
