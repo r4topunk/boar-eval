@@ -159,6 +159,8 @@ const MODELS: Record<string, { file: string; sha256: string }> = {
   // Anvil card deep-tier-streamed-moe §6b (S1 option 6): unsloth/Qwen3.6-35B-A3B-GGUF @ a483e9e6cb (ADR 0001 §10).
   // `qwen35moe` arch: --backend server; used as --deep-model.
   "qwen3.6-35b-a3b-ud-q2kxl": { file: "Qwen3.6-35B-A3B-UD-Q2_K_XL.gguf", sha256: "96b9c0af5c77a4ecaabe3983175112b5ece763261c1ece12b2494b692a70dad7" },
+  // QUANTCEIL (2026-10-12): the same repo/revision at UD-IQ3_XXS (13.2 GB, ~3.1 bpw) to measure what the 2-bit quant costs the deep tier.
+  "qwen3.6-35b-a3b-ud-iq3xxs": { file: "Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf", sha256: "9c964e657212fea1f24905dd7b0a89b82fd807d19fab0b41da14251b07b88fbe" },
   // GEMMATHINK: unsloth/gemma-4-26B-A4B-it-GGUF (rnd/kiln/MODELS.md; MOESCREEN-gemma4). --backend server, --deep-model only;
   // its template thinks only with enable_thinking=true (BOAR_THINK_KWARG=1 in server.ts).
   "gemma-4-26b-a4b-ud-q2kxl": { file: "gemma-4-26B-A4B-it-UD-Q2_K_XL.gguf", sha256: "2a1d26dfe6ea00a467940a5728316af6edb366bbdba950d65b85d232392fb658" },
@@ -192,6 +194,11 @@ const ADAPTER_CATALOG: Record<string, Record<string, unknown>> = {
   "qwen3.6-35b-a3b-ud-q2kxl": {
     id: "qwen3.6-35b-a3b-ud-q2kxl", kind: "llm", label: "Qwen3.6-35B-A3B (UD-Q2_K_XL)",
     filename: "models/qwen3.6-35b-a3b-ud-q2kxl.gguf", sizeBytes: 12290628576,
+    capabilities: { roles: ["reasoning"], usesChatTemplate: true },
+  },
+  "qwen3.6-35b-a3b-ud-iq3xxs": {
+    id: "qwen3.6-35b-a3b-ud-iq3xxs", kind: "llm", label: "Qwen3.6-35B-A3B (UD-IQ3_XXS)",
+    filename: "models/qwen3.6-35b-a3b-ud-iq3xxs.gguf", sizeBytes: 13211155424,
     capabilities: { roles: ["reasoning"], usesChatTemplate: true },
   },
   "gemma-4-26b-a4b-ud-q2kxl": {
