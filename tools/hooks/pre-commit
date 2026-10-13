@@ -2,7 +2,8 @@
 # Blocks blind plaintext from any commit (bench v0.3 spec §6 R3). Install: git config core.hooksPath tools/hooks
 # Deviation from the spec text: ids v03-*-98 / -99 are the format-only worked examples in
 # rnd/research/coordinator/bench-v03/writer-prompts.md (real ids stop at 21); they do not trigger the line check.
+# 2026-10-12: the line check also covers the pack-matched set ids v03p-<pack>-NNN (bench/v0.3/plan/pack-matched.md).
 bad=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '(^|/)blind/|questions\.v0[3-9][^/]*\.jsonl$|refs/(refs|web__)[^/]*\.jsonl$|refs/raw/')
 [ -n "$bad" ] && { echo "BLOCKED blind plaintext: $bad"; exit 1; }
-git diff --cached -U0 | grep -E '^\+.*"id": ?"v03-[a-z-]+-[0-9]{2}".*"question"' | grep -qvE '"id": ?"v03-[a-z-]+-9[89]"' && { echo "BLOCKED: v0.3 item line staged"; exit 1; }
+git diff --cached -U0 | grep -E '^\+.*"id": ?"v03p?-[a-z0-9-]+-[0-9]{2,3}".*"question"' | grep -qvE '"id": ?"v03-[a-z-]+-9[89]"' && { echo "BLOCKED: v0.3 item line staged"; exit 1; }
 exit 0
