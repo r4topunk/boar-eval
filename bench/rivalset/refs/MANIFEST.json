@@ -1,0 +1,9 @@
+{
+ "bench": "rivalset",
+ "frozen": true,
+ "n_items": 72,
+ "n_ok": 0,
+ "source_sha256": "1f2233dafa3644a5f361c82c5c7ce2c1f1c82cf0e0c699e222f7d5a9408cda59",
+ "questions_sha256": "d49a21038baa3842404bbc7175beb42e603d6642ce89d47bc82d820ae7e54442",
+ "jsonl_sha256": "bd281ac5ebf8d4e47d6e4899cae8e7a7d22aa19b69670b3236468645329bb387"
+}

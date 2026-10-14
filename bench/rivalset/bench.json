@@ -1,0 +1,6 @@
+{
+ "bench": "rivalset",
+ "questions": "questions.jsonl",
+ "refs": "refs/refs.jsonl",
+ "_note": "AndroidLM's public 72-question eval (competitor-written); refs are placeholders; dev only, never pooled with bench/claim rows"
+}
