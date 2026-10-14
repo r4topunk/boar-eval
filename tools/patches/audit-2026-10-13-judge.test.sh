@@ -19,7 +19,7 @@ case ${1:-check} in
     (cd "$E" && python3 -m unittest discover -s harness/tests 2>&1 | tail -3)
     bash "$A/_lib/tests/run.sh" 2>&1 | grep -E "^\s+\[FAIL\]|^RESULT"
     cp "$A/deepread/deep35-R450.judgments.jsonl" "$T/J.jsonl"
-    (cd "$E" && PATH=$T/bin:$PATH node harness/judge.mjs --traces "$A/deeppar/bmoe-R450.traces.jsonl" --out "$T/J.jsonl" --bench "$E/bench/v0.1" --judge-model claude-haiku-5-5 --dry-run 2>&1 | cut -c1-160); echo "Repro A rc=${PIPESTATUS[0]} (expect 7, STALE)"
+    (cd "$E" && PATH=$T/bin:$PATH node harness/judge.mjs --traces "$A/deeppar/bmoe-R450.traces.jsonl" --out "$T/J.jsonl" --bench "$E/bench/v0.1" --judge-model claude-haiku-5-5 --dry-run 2>&1 | cut -c1-160; exit ${PIPESTATUS[0]}); echo "Repro A rc=$? (expect 7, STALE)"
     jq -r .itemId "$A/deeppar/bmoe-R450.traces.jsonl" > "$T/ids"; mkdir -p "$T/rb/out.shards"; cp "$A/deepread/deep35-R450.judgments.jsonl" "$T/rb/out.shards/shard-0.jsonl"
     PATH=$T/bin:$PATH bash "$A/deepthink/tools/shard_judge.sh" "$A/deeppar/bmoe-R450.traces.jsonl" "$T/rb/out.jsonl" "$E/bench/v0.1" "$T/ids" reproB 1 opus > "$T/rb.out" 2>&1; r=$?
     grep -v "^wall" "$T/rb.out" | cut -c1-160; grep -h "^STALE" "$T/rb/out.shards/shard-0.log" | cut -c1-120; echo "Repro B rc=$r (expect 3: shard exit 7 + PROVENANCE)"
