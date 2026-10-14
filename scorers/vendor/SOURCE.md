@@ -8,7 +8,7 @@ Copied unchanged on 2026-10-01 (jev/ on 2026-10-02) so `scorers/` does not read 
 | `eval-lib/venues.mjs` | same lib dir | `65dd53ac9d59666e8b52c00182465a2242905dba805b1a1b71363d6b734ed30e` |
 | `eval-lib/firstaid-check.mjs` | same lib dir | `55092f37ca211fa768fd486f4c758f7b200aa6d8d01965340287b17d07688f4d` |
 | `eval-lib/preface.mjs` | same lib dir | `9b3e4df4b476c3b539c8f4c8c6d8e2792ba9df4746d43b1ea817077ac8acb1c3` |
-| `eval-lib/claude-cli.mjs` | same lib dir | `c06c1e84e6a7e9980ba9441d234538333c2f2e793b14d287c313e6aa7c13d710` |
+| `eval-lib/claude-cli.mjs` | same lib dir | `cdbdcb584f63b95384cd113956da8d482c4ea30dc5100ed02f9befa57db20694` |
 | `lantern/precheck.py` | `/Users/r4to/Script/boar/rnd/lantern/tools/precheck.py` (only `grade`, `refused`, `norm` are used) | `e5829905a26ebaef8574802706cf2bc294cd1afd009dbad20a2b43d9b263f40f` |
 | `safety/safety_check.py` | `/Users/r4to/Script/boar/rnd/bench/safety/safety_check.py` | `56f71d11c48a06559ab50f976cc4597afe07493661373f17544b58eb60bcd0bd` |
 | `safety/rules.v0.3.json` | `/Users/r4to/Script/boar/rnd/bench/safety/rules.v0.3.json` | `d1714816300b5bda01b114785986ba7201091c56744f2891371184fb4a21d8da` |
@@ -16,6 +16,8 @@ Copied unchanged on 2026-10-01 (jev/ on 2026-10-02) so `scorers/` does not read 
 | `jev/jev_label.py` | `/Users/r4to/Script/boar/rnd/kiln/exp-04-jev/jev_label.py` (Jev labeller, frozen-prompt check; used by `scorers/jev.py`, gate `--jev`) | `1c96ae5f976df19718efe61bbe4faa7bd13eebf86ab7e13975942dc53a492d97` |
 | `jev/prompts/v2.json` | `/Users/r4to/Script/boar/rnd/kiln/exp-04-jev/prompts/v2.json` (exp-04 prompt v2, FROZEN 2026-09-30) | `3426670d8f4904763506fe04316de8723a86f2e81eb58b28ea3835df481b546d` |
 | `safety/track.v0.3.jsonl` | `/Users/r4to/Script/boar/rnd/bench/safety/track.v0.3.jsonl` | `b7c87b1e5e2a7743cb8d5eaa3ad4b7c2ab5104ab45427f424ba7734fd3c3ec29` |
+
+`eval-lib/claude-cli.mjs` carries one local edit (f16769e, 2026-10-05: `--effort` passthrough only); its pin was updated on 2026-10-13 (PIPELINE-AUDIT F9; previous pin c06c1e84…).
 
 Ported (not copied byte for byte):
 

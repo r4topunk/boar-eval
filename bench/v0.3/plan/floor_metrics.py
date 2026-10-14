@@ -27,10 +27,13 @@ for run in a.runs:
     J = collections.defaultdict(list)
     for l in open(f"{a.dir}/{run}.judgments.jsonl"):
         r = json.loads(l)
-        if r.get("ok"): J[r["queryId"]].append(r["mapped"])
+        if r.get("ok"): J[r["queryId"]].append((r.get("order"), r["mapped"]))
     d = {}
-    for q, v in J.items():
-        if len(v) != 2 or (keep and q not in keep): continue
+    for q, ov in J.items():
+        if keep and q not in keep: continue
+        o_ = [o for o, _ in ov]; v = [m for _, m in ov]
+        if len(v) != 2 or (None not in o_ and set(o_) != {"boarA", "boarB"}):  # audit F7: both orders, distinct (legacy rows without "order": count only)
+            print(f"WARN {run}: {q} has {len(v)} ok rows, orders {o_} (needs boarA+boarB); item skipped in this run", file=sys.stderr); continue
         s = (mr(v[0]["boar"]) + mr(v[1]["boar"])) / 2; f = (mr(v[0]["ref"]) + mr(v[1]["ref"])) / 2
         d[q] = (s, f); ref_all.append(f)
         if q in T and T[q]["answer"].get("declined"): decl_scores.append(s)
