@@ -9,5 +9,6 @@
  "source_traces": "ls-standalone-all80.traces.jsonl",
  "source_traces_sha256": "5885b8f2d931f934269f2b20cf0e704c9ba0135c69a6e868ed0f323cf9255ca6",
  "source_run": "ls-standalone-s42 (cut 7, kiln-local/be-0cfd4a77-cut7, seed 42, kit boar-crypto + boar-wikivoyage-en)",
- "createdAt": "2026-10-15T01:40:19.364200+00:00"
+ "createdAt": "2026-10-15T01:40:19.364200+00:00",
+ "license": "CC BY 4.0"
 }
