@@ -79,7 +79,7 @@ for (const t of readJsonl(tracesPath)) { // last trace per item wins
 }
 const ref = Object.fromEntries(readJsonl(refPath).filter((r) => r.ok).map((r) => [r.id, r]));
 const t0r = Object.values(traces).find((t) => !t.error) ?? Object.values(traces)[0];
-const system = get("--system", `${t0r?.engine?.arm ?? "system"}@${t0r?.engine?.commit ?? "?"}`);
+const system = get("--system", `${t0r?.engine?.arm ?? "system"}@${t0r?.engine?.commit ?? "unknown"}`);
 const onlyIds = get("--ids") ? new Set(get("--ids").split(",").map((x) => x.trim()).filter(Boolean)) : null;
 const unknownIds = onlyIds ? [...onlyIds].filter((id) => !questions[id]) : [];
 if (unknownIds.length) { console.error(`WARN --ids: ${unknownIds.length} ids not in the questions file (${qPath}): ${unknownIds.join(",")}`); if (STRICT) process.exit(5); }
@@ -140,7 +140,7 @@ for (const id of ids) {
     const verdict = r.json?.structured_output; const ok = r.ok && verdict != null;
     if (!ok) { console.error(`API/verdict ERROR at ${id}/${order}: ${r.error ?? "no structured_output"}. Stopped (no retry); rerun resumes.`); process.exit(4); }
     const row = { queryId: id, category: q.category, order, ok, verdict, mapped: mapVerdict(verdict, boarIsA), system,
-                  reference: `${basename(dirname(refPath))} ${basename(refPath, ".jsonl")}`, runId: tr.runId, commit: tr.engine.commit, arm: tr.engine.arm,
+                  reference: `${basename(dirname(refPath))} ${basename(refPath, ".jsonl")}`, runId: tr.runId, commit: tr.engine?.commit, arm: tr.engine?.arm,
                   judgeModel: r.json ? Object.keys(r.json.modelUsage ?? {})[0] : undefined, requestedModel: judgeModel, judgeVersion: JUDGE_VERSION, seed,
                   durationMs: r.json?.duration_ms, listPriceEquivalentUsd: r.json?.total_cost_usd, cliVersion, tracesSha256: tracesSha,
                   refsSha256: refsSha, questionsSha256: qSha, createdAt: new Date().toISOString() };
