@@ -1,0 +1,13 @@
+{
+ "bench": "boar-eval slice longsession-v1 (agent-written dev); references = the engine's own STANDALONE answers (no history), not frontier answers",
+ "questions_sha256": "f618808de77068f6e3dc5ac5c253dfdeb6c769338d989421107936212b1f97e3",
+ "jsonl_sha256": "702017bcb070b148de80fbb2b02bcfa87bfdc5b7d18ccff10d415e52726627f6",
+ "frozen": true,
+ "n_items": 50,
+ "n_ok": 50,
+ "missing_ids": [],
+ "source_traces": "ls-standalone-s42.traces.jsonl",
+ "source_traces_sha256": "8f5f471fee1cb3b7dfb02cc673dd4343d22ccfb99a88ed42a65d824aae6f6a75",
+ "source_run": "ls-standalone-s42 (cut 7, kiln-local/be-0cfd4a77-cut7, seed 42, kit boar-crypto + boar-wikivoyage-en)",
+ "createdAt": "2026-10-15T01:17:29.371047+00:00"
+}
