@@ -49,6 +49,14 @@ ${final()}`);
   assert.equal(calls.length, 1); assert.ok(calls[0].wallMs > 0);
 });
 
+test('successful metadata and rationale containing 429 are not rate limits', async () => {
+  fake(emit({type:'thread.started',thread_id:'synthetic-429-thread'}) +
+    final({...verdict,rationale:'Synthetic date 1429 and usage limit discussion.'}) +
+    emit({type:'turn.completed',usage:{input_tokens:429,output_tokens:42}}));
+  const r=await runCodex(opts);
+  assert.ok(r.ok); assert.equal(r.rateLimited,false);
+});
+
 test('invalid verdict retries exactly once; rate limits and tool use fail closed', async () => {
   fake(emit({ type: 'item.completed', item: { type: 'agent_message', text: 'not JSON' } }));
   const calls = []; const r = await runCodex({ ...opts, onCall: c => calls.push(c) });

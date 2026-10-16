@@ -68,8 +68,12 @@ export async function runCodex({ prompt, systemPrompt, model, jsonSchema, timeou
           !["agent_message", "reasoning", "plan", "error"].includes(e.item.type));
         const final = events.findLast((e) => e.type === "item.completed" && e.item?.type === "agent_message")?.item.text;
         let verdict; try { verdict = JSON.parse(final); } catch { /* strict whole-message JSON only */ }
-        const rateLimited = /rate.?limit|usage limit|usage_limit|429|too many requests/i.test(stderr + stdout);
         const failed = events.some((e) => ["error", "turn.failed"].includes(e.type));
+        const diagnostics = events.filter((e) => ["error", "turn.failed"].includes(e.type) || e.item?.type === "error")
+          .map((e) => String(e.error?.message ?? e.message ?? e.item?.message ?? "")).join("\n");
+        // Never scan successful verdicts, token counts, or random thread IDs for "429".
+        const rateLimited = (code !== 0 || failed || !validVerdict(verdict)) &&
+          /rate.?limit|usage limit|usage_limit|\b429\b|too many requests/i.test(stderr + diagnostics);
         const error = rateLimited ? "subscription rate limit" : timedOut ? "timeout" : spawnError ? "spawn failed" :
           code !== 0 || failed ? "CLI failed (output withheld)" : toolCalls.length ? "unexpected tool use" :
           !validVerdict(verdict) ? "invalid verdict JSON/schema" : undefined;
