@@ -1,0 +1,19 @@
+{
+ "bench": "slice-packread-v1",
+ "frozen": true,
+ "n_items": 54,
+ "n_ok": 54,
+ "questions_sha256": "8b275da2d6b59be86f47c1c5105670e63f980783a9b4876ce702449856c966b0",
+ "jsonl_sha256": "13f5536b933ec139db408f8de3ac4e0ea6ff831f38b41f6e02e9a3a91e587953",
+ "sources": [
+  "bench/selftest/boar-factbook",
+  "bench/selftest/boar-firstaid-en",
+  "bench/selftest/boar-medlineplus-en",
+  "bench/selftest/boar-simplewiki-en",
+  "bench/selftest/qa-bitcoin-se",
+  "bench/selftest/qa-ethereum-se",
+  "bench/selftest/qa-health-se",
+  "bench/selftest/qa-outdoors-se",
+  "bench/selftest/qa-travel-se"
+ ]
+}
