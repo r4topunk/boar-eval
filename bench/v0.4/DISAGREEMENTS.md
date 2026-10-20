@@ -11,3 +11,10 @@ Rule applied: a checklist point stays if at least one family marks it supported 
 | 5 | cx-012 | How would you design a one-item auction when bidders can make fake accounts and the seller may shill bid? | P1 "second-price auction encourages truthful reports only under its usual independent-bidder assumptions" | supported | contradicted: in the private-values second-price auction truthful bidding is dominant regardless of others; statistical independence is not required | C: https://en.wikipedia.org/wiki/Vickrey_auction · X: https://www.cs.cornell.edu/home/kleinber/networks-book/networks-book-ch09.pdf | Codex is right on the theory. Reword: "Explain that truthful bidding is a dominant strategy in a standard private-values second-price auction, and that fake identities and shill bids break the conditions behind it". Keep item. |
 
 Decision needed per row: accept suggestion / alternative wording / drop item. Items with a pending point carry `"factcheck": {"status": "pending_r4to"}` in items.candidate.jsonl.
+
+## Resolution (2026-10-20, r4to approved the suggested resolutions; applied in r2, see CHANGELOG.md)
+| # | id | outcome |
+|---|---|---|
+| 1 | cw-002 | P4 reworded as suggested; re-verified supported by both families. Item kept. |
+| 2-4 | cw-032 | P1-P3 rewritten (land border closed since June 2025, dated; fly Bangkok-Siem Reap; recheck an advisory); re-verified supported by both. Item kept, time_sensitive=true. |
+| 5 | cx-012 | P1 reworded as suggested; re-verification: contradicted by Codex, then by Claude (the second clause is false for one item). Item dropped to REJECTED.jsonl. |

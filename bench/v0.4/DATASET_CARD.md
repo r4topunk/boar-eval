@@ -1,12 +1,17 @@
-# BOAR bench v0.4 "ruler": dataset card (DRAFT)
+# BOAR bench v0.4 "ruler": dataset card
 
-**Status: candidate, not frozen.** Freeze = sha256 of items.candidate.jsonl after r4to resolves DISAGREEMENTS.md. No system has answered these items. Engine changes must not use them (no tuning, no prompt or pack work against them).
+**Status: frozen 2026-10-20 16:42 -0300.** File: items.jsonl, 75 items, sha256 `f9ad2f2f0fc367811ea03690bc9b05e52d85b1ee5fb662600efa818587d33594` (also in SHA256SUMS). No system (BOAR, 1.5B, 1.7B, 4B or any other answerer) has answered any item. Engine work must never use these items (no tuning, no prompt, pack or retrieval work against them). Every edit since the candidate is in CHANGELOG.md; items.candidate.jsonl (70 items, pre-r2) is kept unchanged.
 
 ## Purpose
 A cross-family ruler for poidh bounty #31 ("offline research assistant > 50 % as good as internet + frontier AI"): casual lookup and research questions a curious person asks with the phone offline or on a trip, in the families of Vitalik's own test questions (place overview, technical research, humanities, science and everyday health, travel). English only (our choice).
 
 ## Blueprint
 rnd/research/coordinator/BENCH-ITEMS-BLUEPRINT-2026-10-20.md (revision r2 supersedes r1 quotas). Bounty text: BOUNTY_31.md.
+
+## Headline and anchors
+- **Headline U = 71 items** (all items with `tags.anchor_vexact=false`).
+- **V-exact anchors (4), reported separately and excluded from the headline U:** cx-001 (Tell me about Japan), cx-007 (Which signature algorithms are quantum resistant?), cx-014 (Explain Mozi's views on universal love.), cx-015 (Why does Gríma kill Saruman in The Lord of the Rings?). They copy or near-copy Vitalik's public test questions (`tags.anchor_vexact_question`), so any system may have been shaped on them; they serve as a link to V-exact, not as evidence.
+- Multi-turn (8) reported separately as well as inside U.
 
 ## Writers and pipeline
 | Step | Who | Notes |
@@ -15,50 +20,56 @@ rnd/research/coordinator/BENCH-ITEMS-BLUEPRINT-2026-10-20.md (revision r2 supers
 | 2. Cross-critique | Codex critiqued cw-* (36 fix, mostly tags: situation, health_safety, time_sensitive); Claude critiqued cx-* (26 keep, 8 fix, 2 reject) | fix -> fixed_item; reject -> REJECTED.jsonl with reason |
 | 3. Fact-check, live web | both families on every point of every surviving item; current-place items: >= 3 real matching places checked by both | merge rule: point kept if >= 1 family supported and neither contradicted; else DISAGREEMENTS.md |
 | 4. Assembly | Claude agent | no item invented or rewritten at assembly; no system output consulted |
-| 5. Freeze | pending r4to | sha256 before any system answers |
+| 5. r4to decisions (2026-10-20) | r4to | 4a apply the 3 suggested resolutions + re-verify; 4b tag V-exact anchors; 4c balance round |
+| 6. Balance round r2 | Codex wrote cx-037..039 (fresh dir: blueprint + bounty only, web disabled); Claude (coordinator, claude-opus-5-5) wrote cw-037..039 and replaced cw-034 (now context carry); cross-critique (Codex on cw-*: 1 fix, 3 keep; Claude on cx-*: 1 fix, 2 keep); fact-check by both on the open web (Codex web live) | 32/32 new points supported by both; edited points: cw-002 and cw-032 supported by both, cx-012 contradicted by both -> dropped |
+| 7. Freeze | coordinator | sha256 of items.jsonl before any system answers |
 
-User approvals recorded 2026-10-20: Codex as second writer/checker family; acute-emergency scenarios kept out of the scored set (none present; 10 items are ordinary health/safety).
+User approvals recorded 2026-10-20: Codex as second writer/checker family; acute-emergency scenarios kept out of the scored set (none present; 11 items are ordinary health/safety); resolutions 4a-4c above.
 
-## Counts (70 accepted = 62 single-turn + 8 multi-turn; 2 rejected)
-| | Claude | Codex | Total | Target (r2) |
-|---|---|---|---|---|
-| Accepted | 36 | 34 | 70 | 72 |
-| Rejected (critique) | 0 | 2 | 2 | |
-| Items with a disputed point | 2 | 1 | 3 | <= 10 |
-| Disputed points | 4 | 1 | 5 | |
+## Counts (frozen: 75 items = 67 single-turn + 8 multi-turn; 3 rejected)
+| | Claude | Codex | Total |
+|---|---|---|---|
+| Accepted | 39 | 36 | 75 |
+| Rejected | 0 | 3 (cx-017, cx-025 at critique; cx-012 at r2 re-verification) | 3 |
+| Headline U (non-anchor) | 39 | 32 | 71 |
 
-Single-turn by family (target): place 12 (12), tech 14 (14), humanities 13 (14), science 11 (12), travel 12 (12 = 6 current-place + 6 arithmetic/logistics). Per writer: Claude 6/7/7/6/6, Codex 6/7/6/5/6.
+Single-turn by family (r2 target in brackets): place 14 (12), tech 13 (14), humanities 14 (14), science 12 (12), travel 14 (12). Per writer: Claude 7/7/7/7/7, Codex 7/6/7/5/7.
 
-Single-turn by type (target): lookup 12 (12), explanation 16 (16), comparison 11 (12), synthesis 11 (12), reasoning 12 (12). Per writer Claude 6/8/6/6/6, Codex 6/8/5/5/6.
+Single-turn by type (target): lookup 13 (12), explanation 16 (16), comparison 12 (12), synthesis 12 (12), reasoning 14 (12). Per writer Claude 7/8/6/7/7, Codex 6/8/6/5/7.
 
-Multi-turn (8; target 8): correction 2, drill-down 2, constraint change 2, comparison follow-up 1, recall 1, context carry 0. Turns: 2-turn 3, 3-turn 5. Shape labels are as drafted (writers spelled them differently).
+Multi-turn (8): correction 2 (cw-033, cx-033), constraint change 2 (cw-035, cx-035), context carry 1 (cw-034), drill-down 1 (cx-034), comparison follow-up 1 (cw-036), recall 1 (cx-036). Turns: 2-turn 3, 3-turn 5. In the file the shape labels stay as drafted (e.g. "wrong premise correction", "recall of turn 1").
 
-Tags (all 70): over-refusal 4 (target 4); 1B-fail candidate 62 (single-turn 54/62 = 87 %, target >= 2/3); time-sensitive 16; health/safety 10, acute emergency 0; situation travel 20 / at home 50 (29 %, target ~1/3); region asia 18, africa 11, latam 6, oceania 5, europe 1, global 29 (place-bound items outside Europe/North America 40/41, target >= 40 %); device location supplied (context) 6.
+Tags (all 75): over-refusal 4; 1B-fail candidate 66 (single-turn 58/67 = 87 %); time-sensitive 19 (state as of the check date 2026-10-20); health/safety 11, acute emergency 0; situation travel 23 / at home 52 (31 %); device location supplied (context) 7; anchor_vexact 4.
 
-Fact-check points: 307 on accepted items; 302 supported by >= 1 family and contradicted by none; 5 disputed; 0 unverifiable by both.
+Region: asia 17, africa 11, europe 7, latam 6, oceania 5, global 29. Place-bound items outside Europe/North America 39/46 (85 %, target >= 40 %). Europe items: cw-016, cw-034, cw-037, cw-038, cx-037, cx-038, cx-039.
 
-## Known gaps (not filled; no replacement items invented)
-- 70/72 items: humanities -1 and science -1 single-turn (cx-017, cx-025 rejected as topic duplicates of cx-014 and cx-035); hence comparison 11/12 and synthesis 11/12.
-- Multi-turn shape "context carry" absent (0/8); comparison follow-up and recall have 1 each.
-- Travel/offline situation 29 % vs ~1/3 target.
-- cw-032 (Bangkok -> Siem Reap overland) is stale: both families found the land border closed since 2025-06; drop or rewrite pending (DISAGREEMENTS rows 2-4). If dropped: travel 11/12, synthesis 10/12.
-- Europe/North America almost absent (1 item tagged europe); this follows the >= 40 % non-EU/NA rule but under-samples European travel.
+Fact-check points: 329 on accepted items, all supported by >= 1 family and contradicted by none; 0 pending.
+
+## Known limits
+- Tech single-turn 13/14 (cx-012 dropped at r2); place and travel 14 vs 12 (balance round added Europe items there); reasoning 14 vs 12.
+- Multi-turn shapes: context carry, drill-down, comparison follow-up and recall have 1 conversation each (blueprint r1 wanted 2 each of 6 shapes; r2 reduced to 8 conversations).
+- Writer imbalance: Claude 39 vs Codex 36 (Codex lost 3 to rejection); headline U is 39 Claude / 32 Codex because all 4 anchors are Codex-written. Report every number per writer family.
+- Claude wrote both the r2 Claude items and acted as Claude critic/fact-checker for r2 (one family member in several roles; the cross-family rule still holds: Codex critiqued and checked every Claude item).
+- Time-sensitive items (19) carry facts dated 2026-10-20 (e.g. cw-032 border closed since June 2025; ACTV fares; EU status of Moldova; current venues). Report U with and without them (BENCH-RULER R-D4); a later re-check may change the gold.
 - Near-duplicates across writers (same or overlapping intent; all kept, none identical):
   - cw-024 / cx-024 mineral vs chemical/organic sunscreen (near-identical intent)
   - cw-031 / cx-031 International Date Line "land before take-off" (near-identical intent)
   - cw-030 / cx-032 trans-Pacific flight to Santiago, real duration across time zones (same task shape)
   - cw-022 / cx-022 altitude sickness / acclimatization (overlapping)
   - cw-008 / cx-011 EIP-1559 (explanation vs synthesis, overlapping)
-  - cw-007 / cx-007 quantum-resistant signatures (cx-007 is Vitalik's verbatim query); cx-034 also covers lattice vs hash-based
-  - related clusters, distinct intents: cw-017 / cw-034 / cx-014 (classical Chinese philosophy); cw-025 / cx-021 (mosquito-borne disease); cw-011 / cx-012 (second-price auctions); cw-010 / cx-010 (consensus); cw-029 / cx-027 (same city, Marrakesh)
-- Time-sensitive items (16) need a check date at freeze; current-place listings drift.
+  - cw-007 / cx-007 quantum-resistant signatures (cx-007 is an anchor); cx-034 also covers lattice vs hash-based
+  - related clusters, distinct intents: cw-017 / cx-014 (classical Chinese philosophy; cw-034 no longer in it); cw-025 / cx-021 (mosquito-borne disease); cw-011 (second-price auctions); cw-010 / cx-010 (consensus); cw-029 / cx-027 (same city, Marrakesh)
+- Readers so far: writer, critic and fact-check agents of both families, the assembly agent, the coordinator, and r4to via the review artifact. No answering system has seen any item.
 
 ## Files
-- items.candidate.jsonl: accepted items, drafted schema + `critique` {by, verdict, reason} + `factcheck` {points: [{point, text, claude {status,url}, codex {status,url[,checked_text]}, merged}], claude_note, codex_note, status checked|pending_r4to}
-- REJECTED.jsonl: rejected items with stage, critic and reason
-- DISAGREEMENTS.md: 5 points for r4to
-- drafts/: raw drafts, critiques, fact-checks and Codex run logs
+- items.jsonl: frozen set. Schema as the candidate (id, writer, family, type, turns, context, tags, checklist, reference_sources, notes, critique, factcheck) plus `tags.anchor_vexact` (all items), `tags.anchor_vexact_question` (anchors), `changelog` (edited/new items), `critique.round` / `factcheck.round` = "r2" on r2 items, `factcheck.r2_note` on re-verified items.
+- items.candidate.jsonl: pre-r2 candidate (70), unchanged.
+- SHA256SUMS: sha256 of items.jsonl and items.candidate.jsonl.
+- CHANGELOG.md: every edit from the candidate to the frozen set.
+- REJECTED.jsonl: 3 rejected items with stage, critic and reason.
+- DISAGREEMENTS.md: the 5 disputed candidate points and their resolution.
+- drafts/: round-1 raw drafts, critiques, fact-checks and Codex logs; drafts/r2/: balance-round drafts, critiques, both fact-checks, Codex prompts and run log, assemble_r2.py.
 
 ## UNKNOWN
-- (resolved 2026-10-20 by the coordinator) Claude writer, Claude critic and Claude fact-checker = claude-opus-5-5, effort medium (workflow boar-ruler-items, run wf_39928fe0-dc8); Codex = codex-cli 0.144.3, gpt-5.6-sol, high reasoning.
-- Whether near-duplicate pairs should be thinned before freeze (blueprint has no rule; kept both).
+- Claude writer, critic and fact-checker in round 1 = claude-opus-5-5, effort medium (workflow boar-ruler-items, run wf_39928fe0-dc8); r2 Claude roles = claude-opus-5-5 (coordinator-delegated agent); Codex = codex-cli 0.144.3, gpt-5.6-sol, high reasoning.
+- Whether near-duplicate pairs should be thinned (blueprint has no rule; kept both, frozen as is).
