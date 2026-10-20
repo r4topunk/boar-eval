@@ -60,5 +60,5 @@ Fact-check points: 307 on accepted items; 302 supported by >= 1 family and contr
 - drafts/: raw drafts, critiques, fact-checks and Codex run logs
 
 ## UNKNOWN
-- Claude writer/fact-checker model and effort are not recorded in drafts/ (only Codex runs have logs).
+- (resolved 2026-10-20 by the coordinator) Claude writer, Claude critic and Claude fact-checker = claude-opus-5-5, effort medium (workflow boar-ruler-items, run wf_39928fe0-dc8); Codex = codex-cli 0.144.3, gpt-5.6-sol, high reasoning.
 - Whether near-duplicate pairs should be thinned before freeze (blueprint has no rule; kept both).
